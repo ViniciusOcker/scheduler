@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: scheduler
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+security:
+  jwt:
+    # Chave HS256 (mínimo 32 caracteres / 256 bits) - sobrescrever via env var em produção
+    secret-key: ${JWT_SECRET:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08}
+    expiration-seconds: 14400 # 4 horas exatas

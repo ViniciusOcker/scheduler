@@ -1,0 +1,47 @@
+# ==========================================
+# Backend (Java / Maven / Spring Boot)
+# ==========================================
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+*.jar
+*.war
+*.ear
+*.class
+hs_err_pid*
+replay_pid*
+
+# ==========================================
+# Frontend (Node / Vite / React / TypeScript)
+# ==========================================
+node_modules/
+dist/
+dist-ssr/
+*.local
+.eslintcache
+coverage/
+
+# ==========================================
+# Variáveis de Ambiente e Segredos Locais
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# IDEs e Sistema Operacional
+# ==========================================
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+!.vscode/extensions.json
+.settings/
+.classpath
+.project
+.factorypath
+.DS_Store
+Thumbs.db
+*~
