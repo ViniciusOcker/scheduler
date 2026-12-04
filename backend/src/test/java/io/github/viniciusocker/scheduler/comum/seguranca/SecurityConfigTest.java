@@ -15,7 +15,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,7 +33,20 @@ class SecurityConfigTest {
 
     @BeforeEach
     void setUp() {
-        securityConfig = new SecurityConfig(jwtAuthFilter);
+        securityConfig = new SecurityConfig(jwtAuthFilter, List.of("http://localhost:5173"));
+    }
+
+    @Test
+    @DisplayName("Deve configurar CorsConfigurationSource com as origens permitidas")
+    void deveConfigurarCorsComOrigensPermitidas() {
+        CorsConfigurationSource source = securityConfig.corsConfigurationSource();
+        var request = new org.springframework.mock.web.MockHttpServletRequest("GET", "/auth/login");
+
+        CorsConfiguration config = source.getCorsConfiguration(request);
+
+        assertNotNull(config);
+        assertEquals(List.of("http://localhost:5173"), config.getAllowedOrigins());
+        assertTrue(config.getExposedHeaders().contains("Location"));
     }
 
     @Test
