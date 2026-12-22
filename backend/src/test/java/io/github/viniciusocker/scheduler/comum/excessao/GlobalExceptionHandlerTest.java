@@ -1,5 +1,12 @@
-package io.github.viniciusocker.scheduler.comum.excecao;
+package io.github.viniciusocker.scheduler.comum.excessao;
 
+import io.github.viniciusocker.scheduler.comum.excecao.GlobalExceptionHandler;
+import io.github.viniciusocker.scheduler.comum.excecao.NegocioException;
+import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
+import io.github.viniciusocker.scheduler.organizacao.excecao.OrganizacaoNaoEncontradaException;
+import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
+import io.github.viniciusocker.scheduler.punicao.excecao.AlvoPunidoException;
+import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaException;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
 import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioInativoOuBloqueadoException;
@@ -132,6 +139,56 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR.value(), problem.getStatus());
         assertEquals(URI.create("urn:scheduler:erro:interno"), problem.getType());
         assertFalse(problem.getDetail().contains("Detalhe interno sensivel"));
+    }
+
+    @Test
+    @DisplayName("Deve retornar ProblemDetail 404 Not Found para OrganizacaoNaoEncontradaException")
+    void deveTratarOrganizacaoNaoEncontrada() {
+        var ex = new OrganizacaoNaoEncontradaException("Organizacao nao encontrada.");
+
+        ProblemDetail problem = handler.handleOrganizacaoNaoEncontrada(ex);
+
+        assertEquals(HttpStatus.NOT_FOUND.value(), problem.getStatus());
+        assertEquals(URI.create("urn:scheduler:erro:organizacao-nao-encontrada"), problem.getType());
+        assertEquals("Organizacao nao encontrada", problem.getTitle());
+        assertEquals("Organizacao nao encontrada.", problem.getDetail());
+        assertNotNull(problem.getProperties().get("timestamp"));
+    }
+
+    @Test
+    @DisplayName("Deve retornar ProblemDetail 403 Forbidden para PermissaoOrganizacaoNegadaException e AlvoPunidoException")
+    void deveTratarAcessoNegadoOuPunido() {
+        var exPermissao = new PermissaoOrganizacaoNegadaException("Sem permissao.");
+        ProblemDetail problemPermissao = handler.handleAcessoNegadoOuPunido(exPermissao);
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), problemPermissao.getStatus());
+        assertEquals(URI.create("urn:scheduler:erro:acesso-negado"), problemPermissao.getType());
+        assertEquals("Acesso negado", problemPermissao.getTitle());
+        assertEquals("Sem permissao.", problemPermissao.getDetail());
+
+        var exPunido = new AlvoPunidoException("Alvo punido.");
+        ProblemDetail problemPunido = handler.handleAcessoNegadoOuPunido(exPunido);
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), problemPunido.getStatus());
+        assertEquals("Alvo punido.", problemPunido.getDetail());
+    }
+
+    @Test
+    @DisplayName("Deve retornar ProblemDetail 422 Unprocessable Entity para OperacaoOrganizacaoInvalidaException e PunicaoInvalidaException")
+    void deveTratarOperacaoInvalida() {
+        var exOrg = new OperacaoOrganizacaoInvalidaException("Operacao invalida.");
+        ProblemDetail problemOrg = handler.handleOperacaoInvalida(exOrg);
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY.value(), problemOrg.getStatus());
+        assertEquals(URI.create("urn:scheduler:erro:operacao-invalida"), problemOrg.getType());
+        assertEquals("Operacao invalida", problemOrg.getTitle());
+        assertEquals("Operacao invalida.", problemOrg.getDetail());
+
+        var exPunicao = new PunicaoInvalidaException("Punicao invalida.");
+        ProblemDetail problemPunicao = handler.handleOperacaoInvalida(exPunicao);
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY.value(), problemPunicao.getStatus());
+        assertEquals("Punicao invalida.", problemPunicao.getDetail());
     }
 
     @SuppressWarnings("unused")

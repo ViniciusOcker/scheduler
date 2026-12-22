@@ -1,4 +1,9 @@
 package io.github.viniciusocker.scheduler.organizacao.excecao;
 
-public class OperacaoOrganizacaoInvalidaException {
+import io.github.viniciusocker.scheduler.comum.excecao.NegocioException;
+
+public class OperacaoOrganizacaoInvalidaException extends NegocioException {
+    public OperacaoOrganizacaoInvalidaException(String mensagem) {
+        super(mensagem);
+    }
 }

@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.comum.seguranca;
 
+import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,11 +27,14 @@ class JwtServiceTest {
         JwtService jwtService = new JwtService(CHAVE_VALIDA, 14400L);
         UUID usuarioId = UUID.randomUUID();
 
-        String token = jwtService.gerarToken(usuarioId, "sofia@exemplo.com");
+        String token = jwtService.gerarToken(usuarioId, Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN));
 
         assertNotNull(token);
         assertEquals(14400L, jwtService.getExpiracaoSegundos());
         assertEquals(usuarioId, jwtService.extrairUsuarioId(token));
+        List<String> papeis = jwtService.extrairPapeis(token);
+        assertTrue(papeis.contains("USUARIO"));
+        assertTrue(papeis.contains("SYSADMIN"));
     }
 
     @Test
@@ -37,10 +43,11 @@ class JwtServiceTest {
         JwtService jwtService = new JwtService(null, null);
         UUID usuarioId = UUID.randomUUID();
 
-        String token = jwtService.gerarToken(usuarioId, "vinicius@exemplo.com");
+        String token = jwtService.gerarToken(usuarioId, Set.of(PapelGlobal.USUARIO));
 
         assertEquals(3600L, jwtService.getExpiracaoSegundos());
         assertEquals(usuarioId, jwtService.extrairUsuarioId(token));
+        assertEquals(List.of("USUARIO"), jwtService.extrairPapeis(token));
     }
 
     @Test
@@ -49,7 +56,7 @@ class JwtServiceTest {
         JwtService jwtService = new JwtService("   ", 7200L);
         UUID usuarioId = UUID.randomUUID();
 
-        String token = jwtService.gerarToken(usuarioId, "vinicius@exemplo.com");
+        String token = jwtService.gerarToken(usuarioId, Set.of(PapelGlobal.USUARIO));
 
         assertEquals(usuarioId, jwtService.extrairUsuarioId(token));
     }
@@ -86,7 +93,7 @@ class JwtServiceTest {
         JwtService servicoOrigem = new JwtService("a".repeat(32), 3600L);
         JwtService servicoDestino = new JwtService("b".repeat(32), 3600L);
 
-        String token = servicoOrigem.gerarToken(UUID.randomUUID(), "sofia@exemplo.com");
+        String token = servicoOrigem.gerarToken(UUID.randomUUID(), Set.of(PapelGlobal.USUARIO));
 
         assertThrows(SignatureException.class, () -> servicoDestino.extrairUsuarioId(token));
     }
@@ -105,5 +112,21 @@ class JwtServiceTest {
                 .compact();
 
         assertThrows(ExpiredJwtException.class, () -> jwtService.extrairUsuarioId(tokenExpirado));
+    }
+
+    @Test
+    @DisplayName("Deve retornar lista vazia quando token nao contiver claim papeis")
+    void deveRetornarListaVaziaQuandoTokenSemClaimPapeis() {
+        JwtService jwtService = new JwtService(CHAVE_VALIDA, 3600L);
+        Instant agora = Instant.now();
+
+        String tokenSemPapeis = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .issuedAt(Date.from(agora))
+                .expiration(Date.from(agora.plusSeconds(3600)))
+                .signWith(Keys.hmacShaKeyFor(CHAVE_VALIDA.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertTrue(jwtService.extrairPapeis(tokenSemPapeis).isEmpty());
     }
 }

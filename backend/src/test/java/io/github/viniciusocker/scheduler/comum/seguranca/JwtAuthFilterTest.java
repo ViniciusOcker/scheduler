@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.comum.seguranca;
 
+import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
@@ -23,6 +24,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,17 +78,17 @@ class JwtAuthFilterTest {
     }
 
     @Test
-    @DisplayName("Deve autenticar usuario ativo comum sem autoridades administrativas")
+    @DisplayName("Deve autenticar usuario ativo comum com ROLE_USUARIO")
     void deveAutenticarUsuarioAtivoComum() throws ServletException, IOException {
         UUID usuarioId = UUID.randomUUID();
         Usuario usuario = Usuario.builder()
                 .id(usuarioId)
-                .nome("Sofia")
+                .nome("Vinicius")
                 .sobrenome("Fagundes")
-                .email("sofia@exemplo.com")
+                .email("Vinicius@exemplo.com")
                 .senhaHash("hash")
                 .status(StatusUsuario.ATIVO)
-                .admin(false)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
                 .build();
 
         request.addHeader("Authorization", "Bearer token.valido");
@@ -98,13 +100,14 @@ class JwtAuthFilterTest {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         assertNotNull(auth);
         assertEquals(usuario, auth.getPrincipal());
-        assertTrue(auth.getAuthorities().isEmpty());
+        assertTrue(auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_USUARIO")));
         verify(filterChain).doFilter(request, response);
     }
 
     @Test
-    @DisplayName("Deve atribuir ROLE_ADMIN quando usuario ativo for administrador do sistema")
-    void deveAtribuirRoleAdminParaAdministrador() throws ServletException, IOException {
+    @DisplayName("Deve atribuir ROLE_SYSADMIN quando usuario ativo for administrador do sistema")
+    void deveAtribuirRoleSysAdminParaAdministrador() throws ServletException, IOException {
         UUID usuarioId = UUID.randomUUID();
         Usuario admin = Usuario.builder()
                 .id(usuarioId)
@@ -113,7 +116,7 @@ class JwtAuthFilterTest {
                 .email("admin@exemplo.com")
                 .senhaHash("hash")
                 .status(StatusUsuario.ATIVO)
-                .admin(true)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN))
                 .build();
 
         request.addHeader("Authorization", "Bearer token.admin");
@@ -125,13 +128,13 @@ class JwtAuthFilterTest {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         assertNotNull(auth);
         assertTrue(auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_SYSADMIN")));
         verify(filterChain).doFilter(request, response);
     }
 
     @Test
-    @DisplayName("Nao deve autenticar quando usuario estiver INATIVO ou BLOQUEADO")
-    void naoDeveAutenticarUsuarioInativoOuBloqueado() throws ServletException, IOException {
+    @DisplayName("Nao deve autenticar quando usuario estiver INATIVO ou EXCLUIDO")
+    void naoDeveAutenticarUsuarioInativoOuExcluido() throws ServletException, IOException {
         UUID idInativo = UUID.randomUUID();
         Usuario inativo = Usuario.builder()
                 .id(idInativo)
@@ -149,22 +152,22 @@ class JwtAuthFilterTest {
         jwtAuthFilter.doFilterInternal(request, response, filterChain);
         assertNull(SecurityContextHolder.getContext().getAuthentication());
 
-        UUID idBloqueado = UUID.randomUUID();
-        Usuario bloqueado = Usuario.builder()
-                .id(idBloqueado)
-                .nome("Bloqueado")
+        UUID idExcluido = UUID.randomUUID();
+        Usuario excluido = Usuario.builder()
+                .id(idExcluido)
+                .nome("Excluido")
                 .sobrenome("Teste")
-                .email("bloqueado@exemplo.com")
+                .email("excluido@exemplo.com")
                 .senhaHash("hash")
-                .status(StatusUsuario.BLOQUEADO)
+                .status(StatusUsuario.EXCLUIDO)
                 .build();
 
-        MockHttpServletRequest requestBloqueado = new MockHttpServletRequest();
-        requestBloqueado.addHeader("Authorization", "Bearer token.bloqueado");
-        when(jwtService.extrairUsuarioId("token.bloqueado")).thenReturn(idBloqueado);
-        when(usuarioRepository.findById(idBloqueado)).thenReturn(Optional.of(bloqueado));
+        MockHttpServletRequest requestExcluido = new MockHttpServletRequest();
+        requestExcluido.addHeader("Authorization", "Bearer token.excluido");
+        when(jwtService.extrairUsuarioId("token.excluido")).thenReturn(idExcluido);
+        when(usuarioRepository.findById(idExcluido)).thenReturn(Optional.of(excluido));
 
-        jwtAuthFilter.doFilterInternal(requestBloqueado, response, filterChain);
+        jwtAuthFilter.doFilterInternal(requestExcluido, response, filterChain);
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(filterChain, times(2)).doFilter(any(), any());
     }

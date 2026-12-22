@@ -1,6 +1,9 @@
 package io.github.viniciusocker.scheduler.usuario;
 
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,9 +20,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,7 +54,7 @@ class AuthControllerTest {
         Instant agora = Instant.now();
         var request = new RegistrarUsuarioRequest("Vinicius", "Ocker", "vinicius@exemplo.com", "SenhaForte123");
         var perfilEsperado = new PerfilUsuarioResponse(
-                id, "Vinicius", "Ocker", "vinicius@exemplo.com", StatusUsuario.ATIVO, false, agora, agora
+                id, "Vinicius", "Ocker", "vinicius@exemplo.com", StatusUsuario.ATIVO, Set.of(PapelGlobal.USUARIO), agora, agora
         );
 
         when(usuarioService.registrar(request)).thenReturn(perfilEsperado);
@@ -66,7 +70,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("Deve retornar 200 OK com TokenResponse ao autenticar")
     void deveAutenticarRetornandoOkEToken() {
-        var request = new LoginRequest("sofia@exemplo.com", "SenhaForte123");
+        var request = new LoginRequest("Vinicius@exemplo.com", "SenhaForte123");
         var tokenEsperado = new TokenResponse("jwt.token.valido", 14400L);
 
         when(usuarioService.autenticar(request)).thenReturn(tokenEsperado);

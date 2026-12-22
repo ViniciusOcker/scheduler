@@ -1,4 +1,6 @@
 package io.github.viniciusocker.scheduler.punicao;
 
-public class TipoAlvoPunicao {
+public enum TipoAlvoPunicao {
+    USUARIO,
+    ORGANIZACAO
 }

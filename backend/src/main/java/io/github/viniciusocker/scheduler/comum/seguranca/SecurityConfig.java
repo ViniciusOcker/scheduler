@@ -24,6 +24,8 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final List<String> allowedOrigins;
+    @Value("${springdoc.swagger-ui.enabled:false}")
+    private boolean swaggerEnabled;
 
     public SecurityConfig(
             JwtAuthFilter jwtAuthFilter,
@@ -38,10 +40,20 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll()
-                        .anyRequest().authenticated()
-                )
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll();
+                    if (swaggerEnabled) {
+                        auth.requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**"
+                        ).permitAll();
+                    }
+                    auth.requestMatchers("/admin/organizacoes/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
+                    auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
+                    auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");
+                    auth.anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

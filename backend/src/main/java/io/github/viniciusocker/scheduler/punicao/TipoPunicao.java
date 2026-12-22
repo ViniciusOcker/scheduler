@@ -1,4 +1,8 @@
 package io.github.viniciusocker.scheduler.punicao;
 
-public class TipoPunicao {
+public enum TipoPunicao {
+    ADVERTENCIA,
+    LIMITACAO,
+    BLOQUEIO_TEMPORARIO,
+    BLOQUEIO_PERMANENTE
 }

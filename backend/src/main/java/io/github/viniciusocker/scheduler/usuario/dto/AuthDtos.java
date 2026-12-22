@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.usuario.dto;
 
+import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import jakarta.validation.constraints.Email;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 public final class AuthDtos {
@@ -58,7 +60,7 @@ public final class AuthDtos {
             String sobrenome,
             String email,
             StatusUsuario status,
-            boolean admin,
+            Set<PapelGlobal> papeisGlobais,
             Instant criadoEm,
             Instant alteradoEm
     ) {
@@ -69,7 +71,7 @@ public final class AuthDtos {
                     usuario.getSobrenome(),
                     usuario.getEmail(),
                     usuario.getStatus(),
-                    usuario.isAdmin(),
+                    usuario.getPapeisGlobais(),
                     usuario.getCriadoEm(),
                     usuario.getAlteradoEm()
             );

@@ -11,9 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,7 +39,7 @@ class UsuarioControllerTest {
                 .email("vinicius@exemplo.com")
                 .senhaHash("hash")
                 .status(StatusUsuario.ATIVO)
-                .admin(false)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
                 .criadoEm(agora)
                 .alteradoEm(agora)
                 .build();

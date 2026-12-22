@@ -2,25 +2,26 @@ package io.github.viniciusocker.scheduler.usuario;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Table(name = "usuarios")
+@Table(name = "usuarios", indexes = {
+        @Index(name = "idx_usuario_email", columnList = "email"),
+        @Index(name = "idx_usuario_status_atividade", columnList = "status, ultima_atividade_em")
+})
 @Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+@EqualsAndHashCode(of = "id")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Builder
-@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Usuario {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    @EqualsAndHashCode.Include
     private UUID id;
 
     @Column(nullable = false, length = 100)
@@ -29,10 +30,10 @@ public class Usuario {
     @Column(nullable = false, length = 150)
     private String sobrenome;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, length = 255)
     private String email;
 
-    @Column(name = "senha_hash", nullable = false)
+    @Column(name = "senha_hash", nullable = false, length = 255)
     private String senhaHash;
 
     @Builder.Default
@@ -41,40 +42,127 @@ public class Usuario {
     private StatusUsuario status = StatusUsuario.ATIVO;
 
     @Builder.Default
-    @Column(nullable = false)
-    private boolean admin = false;
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "usuario_papeis_globais",
+            joinColumns = @JoinColumn(name = "usuario_id")
+    )
+    @Enumerated(EnumType.STRING)
+    @Column(name = "papel", nullable = false, length = 30)
+    private Set<PapelGlobal> papeisGlobais = new HashSet<>(Set.of(PapelGlobal.USUARIO));
 
-    @CreationTimestamp
+    @Column(name = "ultimo_login_em")
+    private Instant ultimoLoginEm;
+
+    @Column(name = "ultima_atividade_em")
+    private Instant ultimaAtividadeEm;
+
+    @Column(name = "excluido_em")
+    private Instant excluidoEm;
+
+    @Column(name = "exclusao_fisica_prevista_para")
+    private Instant exclusaoFisicaPrevistaPara;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private Instant criadoEm;
 
-    @UpdateTimestamp
     @Column(name = "alterado_em", nullable = false)
     private Instant alteradoEm;
 
-    @Column(name = "desativado_em")
-    private Instant desativadoEm;
-
-    @Column(name = "bloqueado_em")
-    private Instant bloqueadoEm;
-
-    public void desativar() {
-        this.status = StatusUsuario.INATIVO;
-        this.desativadoEm = Instant.now();
+    @PrePersist
+    void aoCriar() {
+        Instant agora = Instant.now();
+        this.criadoEm = agora;
+        this.alteradoEm = agora;
+        this.ultimaAtividadeEm = agora;
+        if (this.status == null) {
+            this.status = StatusUsuario.ATIVO;
+        }
+        if (this.papeisGlobais == null || this.papeisGlobais.isEmpty()) {
+            this.papeisGlobais = new HashSet<>(Set.of(PapelGlobal.USUARIO));
+        }
     }
 
-    public void bloquear() {
-        this.status = StatusUsuario.BLOQUEADO;
-        this.bloqueadoEm = Instant.now();
-    }
-
-    public void ativar() {
-        this.status = StatusUsuario.ATIVO;
-        this.desativadoEm = null;
-        this.bloqueadoEm = null;
+    @PreUpdate
+    void aoAtualizar() {
+        this.alteradoEm = Instant.now();
     }
 
     public boolean estaAtivo() {
         return this.status == StatusUsuario.ATIVO;
+    }
+
+    public boolean estaExcluido() {
+        return this.status == StatusUsuario.EXCLUIDO;
+    }
+
+    public void registrarLogin() {
+        Instant agora = Instant.now();
+        this.ultimoLoginEm = agora;
+        this.ultimaAtividadeEm = agora;
+        if (this.status == StatusUsuario.INATIVO) {
+            this.status = StatusUsuario.ATIVO;
+        }
+    }
+
+    public void registrarAtividade() {
+        this.ultimaAtividadeEm = Instant.now();
+    }
+
+    public void marcarComoInativo() {
+        if (this.status == StatusUsuario.ATIVO) {
+            this.status = StatusUsuario.INATIVO;
+        }
+    }
+
+    public void excluirLogicamente(Instant referencia) {
+        if (this.status == StatusUsuario.EXCLUIDO) {
+            throw new IllegalStateException("Usuario ja se encontra excluido.");
+        }
+        this.status = StatusUsuario.EXCLUIDO;
+        this.excluidoEm = referencia;
+        this.exclusaoFisicaPrevistaPara = referencia.plus(30, ChronoUnit.DAYS);
+    }
+
+    public void restaurar() {
+        if (this.status != StatusUsuario.EXCLUIDO) {
+            throw new IllegalStateException("Apenas usuarios excluidos podem ser restaurados.");
+        }
+        this.status = StatusUsuario.ATIVO;
+        this.excluidoEm = null;
+        this.exclusaoFisicaPrevistaPara = null;
+        this.ultimaAtividadeEm = Instant.now();
+    }
+
+    public boolean possuiPapel(PapelGlobal papel) {
+        return this.papeisGlobais != null && this.papeisGlobais.contains(papel);
+    }
+
+    public boolean isSysAdmin() {
+        return possuiPapel(PapelGlobal.SYSADMIN);
+    }
+
+    public boolean isOperadorOuSuperior() {
+        return isSysAdmin() || possuiPapel(PapelGlobal.OPERADOR);
+    }
+
+    public boolean podeAuditarGlobalmente() {
+        return isSysAdmin() || possuiPapel(PapelGlobal.OPERADOR) || possuiPapel(PapelGlobal.AUDITOR);
+    }
+
+    public void adicionarPapelGlobal(PapelGlobal papel) {
+        if (this.papeisGlobais == null) {
+            this.papeisGlobais = new HashSet<>();
+        }
+        this.papeisGlobais.add(papel);
+    }
+
+    public void removerPapelGlobal(PapelGlobal papel) {
+        if (papel == PapelGlobal.USUARIO) {
+            throw new IllegalArgumentException("O papel base USUARIO nao pode ser removido.");
+        }
+        if (this.papeisGlobais != null) {
+            this.papeisGlobais.remove(papel);
+        }
     }
 }

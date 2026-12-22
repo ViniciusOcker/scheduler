@@ -1,14 +1,18 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
-import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioInativoOuBloqueadoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -20,8 +24,9 @@ public class UsuarioService {
 
     @Transactional
     public PerfilUsuarioResponse registrar(RegistrarUsuarioRequest request) {
-        String emailNormalizado = request.email().trim().toLowerCase();
-        if (usuarioRepository.existsByEmail(emailNormalizado)) {
+        String emailNormalizado = normalizarEmail(request.email());
+
+        if (usuarioRepository.existsByEmailAndStatusNot(emailNormalizado, StatusUsuario.EXCLUIDO)) {
             throw new EmailJaCadastradoException(emailNormalizado);
         }
 
@@ -36,25 +41,30 @@ public class UsuarioService {
         return PerfilUsuarioResponse.de(salvo);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public TokenResponse autenticar(LoginRequest request) {
-        String emailNormalizado = request.email().trim().toLowerCase();
-        Usuario usuario = usuarioRepository.findByEmail(emailNormalizado)
+        String emailNormalizado = normalizarEmail(request.email());
+
+        Usuario usuario = usuarioRepository.findByEmailAndStatusNot(emailNormalizado, StatusUsuario.EXCLUIDO)
                 .orElseThrow(CredenciaisInvalidasException::new);
 
         if (!passwordEncoder.matches(request.senha(), usuario.getSenhaHash())) {
             throw new CredenciaisInvalidasException();
         }
 
-        if (!usuario.estaAtivo()) {
-            throw new UsuarioInativoOuBloqueadoException();
-        }
+        usuario.registrarLogin();
+        usuarioRepository.save(usuario);
 
-        String token = jwtService.gerarToken(usuario.getId(), usuario.getEmail());
+        String token = jwtService.gerarToken(usuario.getId(), usuario.getPapeisGlobais());
         return new TokenResponse(token, jwtService.getExpiracaoSegundos());
     }
 
+    @Transactional(readOnly = true)
     public PerfilUsuarioResponse buscarPerfil(Usuario usuarioAutenticado) {
         return PerfilUsuarioResponse.de(usuarioAutenticado);
+    }
+
+    private String normalizarEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -1,4 +1,9 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
-public class StatusConvite {
+public enum StatusConvite {
+    PENDENTE,
+    ACEITO,
+    RECUSADO,
+    CANCELADO,
+    EXPIRADO
 }

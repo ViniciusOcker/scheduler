@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -59,12 +58,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void autenticarUsuario(Usuario usuario, HttpServletRequest request) {
-        List<SimpleGrantedAuthority> authorities = usuario.isAdmin()
-                ? List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
-                : List.of();
+        List<SimpleGrantedAuthority> authorities = usuario.getPapeisGlobais().stream()
+                .map(papel -> new SimpleGrantedAuthority(papel.getAuthority()))
+                .toList();
 
-        var authentication = new UsernamePasswordAuthenticationToken(usuario, null, authorities);
-        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken(usuario, null, authorities);
+        SecurityContextHolder.getContext().setAuthentication(auth);
     }
 }

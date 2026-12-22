@@ -15,6 +15,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -69,6 +70,37 @@ class SecurityConfigTest {
     @Test
     @DisplayName("Deve construir SecurityFilterChain stateless registrando o JwtAuthFilter")
     void deveConstruirSecurityFilterChainComJwtFilter() throws Exception {
+        ObjectPostProcessor<Object> noopPostProcessor = new ObjectPostProcessor<>() {
+            @Override
+            public <O> O postProcess(O object) {
+                return object;
+            }
+        };
+
+        var context = new StaticApplicationContext();
+        context.refresh();
+
+        var authBuilder = new AuthenticationManagerBuilder(noopPostProcessor);
+        var http = new HttpSecurity(
+                noopPostProcessor,
+                authBuilder,
+                Map.of(ApplicationContext.class, context)
+        );
+
+        SecurityFilterChain chain = securityConfig.securityFilterChain(http);
+
+        assertNotNull(chain);
+        boolean contemJwtFilter = chain.getFilters().stream()
+                .anyMatch(filtro -> filtro == jwtAuthFilter);
+
+        assertTrue(contemJwtFilter, "JwtAuthFilter deve estar registrado na cadeia de filtros");
+    }
+
+    @Test
+    @DisplayName("Deve construir SecurityFilterChain liberando rotas do Swagger quando swaggerEnabled for true")
+    void deveConstruirSecurityFilterChainComSwaggerHabilitado() throws Exception {
+        ReflectionTestUtils.setField(securityConfig, "swaggerEnabled", true);
+
         ObjectPostProcessor<Object> noopPostProcessor = new ObjectPostProcessor<>() {
             @Override
             public <O> O postProcess(O object) {

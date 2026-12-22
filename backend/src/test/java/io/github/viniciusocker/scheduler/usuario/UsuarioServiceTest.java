@@ -1,10 +1,12 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
-import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioInativoOuBloqueadoException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,14 +50,22 @@ class UsuarioServiceTest {
                 "SenhaForte123"
         );
 
-        when(usuarioRepository.existsByEmail("vinicius@exemplo.com")).thenReturn(false);
+        when(usuarioRepository.existsByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(false);
         when(passwordEncoder.encode("SenhaForte123")).thenReturn("$2a$10$hashGerado");
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> {
             Usuario u = invocation.getArgument(0);
-            u.setId(UUID.randomUUID());
-            u.setCriadoEm(Instant.now());
-            u.setAlteradoEm(Instant.now());
-            return u;
+            return Usuario.builder()
+                    .id(UUID.randomUUID())
+                    .nome(u.getNome())
+                    .sobrenome(u.getSobrenome())
+                    .email(u.getEmail())
+                    .senhaHash(u.getSenhaHash())
+                    .status(u.getStatus())
+                    .papeisGlobais(u.getPapeisGlobais())
+                    .criadoEm(Instant.now())
+                    .alteradoEm(Instant.now())
+                    .build();
         });
 
         PerfilUsuarioResponse response = usuarioService.registrar(request);
@@ -68,17 +79,19 @@ class UsuarioServiceTest {
         assertEquals("vinicius@exemplo.com", salvo.getEmail());
         assertEquals("$2a$10$hashGerado", salvo.getSenhaHash());
         assertEquals(StatusUsuario.ATIVO, salvo.getStatus());
-        assertFalse(salvo.isAdmin());
+        assertFalse(salvo.isSysAdmin());
+        assertTrue(salvo.possuiPapel(PapelGlobal.USUARIO));
 
         assertNotNull(response.id());
         assertEquals("vinicius@exemplo.com", response.email());
     }
 
     @Test
-    @DisplayName("Deve lancar EmailJaCadastradoException quando email ja existir")
+    @DisplayName("Deve lancar EmailJaCadastradoException quando email ativo ou inativo ja existir")
     void deveFalharQuandoEmailJaCadastrado() {
-        var request = new RegistrarUsuarioRequest("Sofia", "Fagundes", "sofia@exemplo.com", "SenhaForte123");
-        when(usuarioRepository.existsByEmail("sofia@exemplo.com")).thenReturn(true);
+        var request = new RegistrarUsuarioRequest("Vinicius", "Fagundes", "vinicius@exemplo.com", "SenhaForte123");
+        when(usuarioRepository.existsByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(true);
 
         assertThrows(EmailJaCadastradoException.class, () -> usuarioService.registrar(request));
 
@@ -87,23 +100,26 @@ class UsuarioServiceTest {
     }
 
     @Test
-    @DisplayName("Deve autenticar usuario ativo com credenciais validas e retornar token")
+    @DisplayName("Deve autenticar usuario ativo, registrar login e retornar token JWT")
     void deveAutenticarUsuarioComSucesso() {
         UUID id = UUID.randomUUID();
+        Set<PapelGlobal> papeis = Set.of(PapelGlobal.USUARIO);
         Usuario usuario = Usuario.builder()
                 .id(id)
-                .nome("Sofia")
+                .nome("Vinicius")
                 .sobrenome("Fagundes")
-                .email("sofia@exemplo.com")
+                .email("vinicius@exemplo.com")
                 .senhaHash("$2a$10$hashSalvo")
                 .status(StatusUsuario.ATIVO)
+                .papeisGlobais(papeis)
                 .build();
 
-        var request = new LoginRequest("  SOFIA@exemplo.com ", "SenhaForte123");
+        var request = new LoginRequest("  VINICIUS@exemplo.com ", "SenhaForte123");
 
-        when(usuarioRepository.findByEmail("sofia@exemplo.com")).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("SenhaForte123", "$2a$10$hashSalvo")).thenReturn(true);
-        when(jwtService.gerarToken(id, "sofia@exemplo.com")).thenReturn("jwt.gerado.token");
+        when(jwtService.gerarToken(id, papeis)).thenReturn("jwt.gerado.token");
         when(jwtService.getExpiracaoSegundos()).thenReturn(14400L);
 
         TokenResponse response = usuarioService.autenticar(request);
@@ -111,13 +127,47 @@ class UsuarioServiceTest {
         assertEquals("jwt.gerado.token", response.token());
         assertEquals("Bearer", response.tipo());
         assertEquals(14400L, response.expiraEmSegundos());
+        assertNotNull(usuario.getUltimoLoginEm());
+        assertNotNull(usuario.getUltimaAtividadeEm());
+        verify(usuarioRepository).save(usuario);
     }
 
     @Test
-    @DisplayName("Deve lancar CredenciaisInvalidasException quando email nao for encontrado")
-    void deveFalharLoginQuandoEmailNaoExiste() {
+    @DisplayName("Deve reativar automaticamente usuario INATIVO ao autenticar com credenciais validas")
+    void deveReativarUsuarioInativoNoLogin() {
+        UUID id = UUID.randomUUID();
+        Set<PapelGlobal> papeis = Set.of(PapelGlobal.USUARIO);
+        Usuario inativo = Usuario.builder()
+                .id(id)
+                .nome("Vinicius")
+                .sobrenome("Fagundes")
+                .email("vinicius@exemplo.com")
+                .senhaHash("$2a$10$hashSalvo")
+                .status(StatusUsuario.INATIVO)
+                .papeisGlobais(papeis)
+                .build();
+
+        var request = new LoginRequest("vinicius@exemplo.com", "SenhaForte123");
+
+        when(usuarioRepository.findByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(inativo));
+        when(passwordEncoder.matches("SenhaForte123", "$2a$10$hashSalvo")).thenReturn(true);
+        when(jwtService.gerarToken(id, papeis)).thenReturn("jwt.reativado");
+        when(jwtService.getExpiracaoSegundos()).thenReturn(3600L);
+
+        TokenResponse response = usuarioService.autenticar(request);
+
+        assertEquals(StatusUsuario.ATIVO, inativo.getStatus());
+        assertEquals("jwt.reativado", response.token());
+        verify(usuarioRepository).save(inativo);
+    }
+
+    @Test
+    @DisplayName("Deve lancar CredenciaisInvalidasException quando email nao for encontrado ou estiver EXCLUIDO")
+    void deveFalharLoginQuandoEmailNaoExisteOuExcluido() {
         var request = new LoginRequest("inexistente@exemplo.com", "SenhaForte123");
-        when(usuarioRepository.findByEmail("inexistente@exemplo.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByEmailAndStatusNot("inexistente@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.empty());
 
         assertThrows(CredenciaisInvalidasException.class, () -> usuarioService.autenticar(request));
 
@@ -129,41 +179,20 @@ class UsuarioServiceTest {
     void deveFalharLoginQuandoSenhaIncorreta() {
         Usuario usuario = Usuario.builder()
                 .id(UUID.randomUUID())
-                .nome("Sofia")
+                .nome("Vinicius")
                 .sobrenome("Fagundes")
-                .email("sofia@exemplo.com")
+                .email("vinicius@exemplo.com")
                 .senhaHash("$2a$10$hashSalvo")
                 .status(StatusUsuario.ATIVO)
                 .build();
 
-        var request = new LoginRequest("sofia@exemplo.com", "SenhaErrada");
+        var request = new LoginRequest("vinicius@exemplo.com", "SenhaErrada");
 
-        when(usuarioRepository.findByEmail("sofia@exemplo.com")).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("SenhaErrada", "$2a$10$hashSalvo")).thenReturn(false);
 
         assertThrows(CredenciaisInvalidasException.class, () -> usuarioService.autenticar(request));
-
-        verifyNoInteractions(jwtService);
-    }
-
-    @Test
-    @DisplayName("Deve lancar UsuarioInativoOuBloqueadoException quando conta estiver INATIVA ou BLOQUEADA")
-    void deveFalharLoginQuandoUsuarioInativoOuBloqueado() {
-        Usuario usuarioBloqueado = Usuario.builder()
-                .id(UUID.randomUUID())
-                .nome("Sofia")
-                .sobrenome("Fagundes")
-                .email("sofia@exemplo.com")
-                .senhaHash("$2a$10$hashSalvo")
-                .status(StatusUsuario.BLOQUEADO)
-                .build();
-
-        var request = new LoginRequest("sofia@exemplo.com", "SenhaForte123");
-
-        when(usuarioRepository.findByEmail("sofia@exemplo.com")).thenReturn(Optional.of(usuarioBloqueado));
-        when(passwordEncoder.matches("SenhaForte123", "$2a$10$hashSalvo")).thenReturn(true);
-
-        assertThrows(UsuarioInativoOuBloqueadoException.class, () -> usuarioService.autenticar(request));
 
         verifyNoInteractions(jwtService);
     }
@@ -180,7 +209,7 @@ class UsuarioServiceTest {
                 .email("vinicius@exemplo.com")
                 .senhaHash("hash")
                 .status(StatusUsuario.ATIVO)
-                .admin(true)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN))
                 .criadoEm(agora)
                 .alteradoEm(agora)
                 .build();
@@ -191,6 +220,6 @@ class UsuarioServiceTest {
         assertEquals("Vinicius", perfil.nome());
         assertEquals("Ocker", perfil.sobrenome());
         assertEquals("vinicius@exemplo.com", perfil.email());
-        assertTrue(perfil.admin());
+        assertTrue(perfil.papeisGlobais().contains(PapelGlobal.SYSADMIN));
     }
 }

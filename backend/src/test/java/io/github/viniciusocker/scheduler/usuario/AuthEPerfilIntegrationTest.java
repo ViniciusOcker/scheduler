@@ -1,5 +1,9 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.organizacao.AuditoriaOrganizacaoRepository;
+import io.github.viniciusocker.scheduler.organizacao.ConviteOrganizacaoRepository;
+import io.github.viniciusocker.scheduler.organizacao.MembroOrganizacaoRepository;
+import io.github.viniciusocker.scheduler.organizacao.OrganizacaoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,7 +15,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import static org.hamcrest.Matchers.*;
+import java.time.Instant;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -25,10 +30,26 @@ class AuthEPerfilIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private AuditoriaOrganizacaoRepository auditoriaRepository;
+
+    @Autowired
+    private ConviteOrganizacaoRepository conviteRepository;
+
+    @Autowired
+    private MembroOrganizacaoRepository membroRepository;
+
+    @Autowired
+    private OrganizacaoRepository organizacaoRepository;
+
+    @Autowired
     private UsuarioRepository usuarioRepository;
 
     @BeforeEach
     void limparBanco() {
+        auditoriaRepository.deleteAll();
+        conviteRepository.deleteAll();
+        membroRepository.deleteAll();
+        organizacaoRepository.deleteAll();
         usuarioRepository.deleteAll();
     }
 
@@ -37,9 +58,9 @@ class AuthEPerfilIntegrationTest {
     void deveExecutarFluxoCompletoDeCadastroLoginEPerfil() throws Exception {
         String payloadRegistro = """
                 {
-                  "nome": "Sofia",
+                  "nome": "Vinicius",
                   "sobrenome": "Fagundes",
-                  "email": "sofia@exemplo.com",
+                  "email": "Vinicius@exemplo.com",
                   "senha": "SenhaForte123"
                 }
                 """;
@@ -51,17 +72,18 @@ class AuthEPerfilIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.id").isNotEmpty())
-                .andExpect(jsonPath("$.nome").value("Sofia"))
+                .andExpect(jsonPath("$.nome").value("Vinicius"))
                 .andExpect(jsonPath("$.sobrenome").value("Fagundes"))
-                .andExpect(jsonPath("$.email").value("sofia@exemplo.com"))
+                .andExpect(jsonPath("$.email").value("vinicius@exemplo.com"))
                 .andExpect(jsonPath("$.status").value("ATIVO"))
-                .andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.papeisGlobais").isArray())
+                .andExpect(jsonPath("$.papeisGlobais[0]").value("USUARIO"))
                 .andExpect(jsonPath("$.senhaHash").doesNotExist());
 
         // 2. Login -> 200 OK com token JWT de 4 horas (14400s)
         String payloadLogin = """
                 {
-                  "email": "sofia@exemplo.com",
+                  "email": "vinicius@exemplo.com",
                   "senha": "SenhaForte123"
                 }
                 """;
@@ -82,8 +104,8 @@ class AuthEPerfilIntegrationTest {
         mockMvc.perform(get("/usuarios/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("sofia@exemplo.com"))
-                .andExpect(jsonPath("$.nome").value("Sofia"));
+                .andExpect(jsonPath("$.email").value("vinicius@exemplo.com"))
+                .andExpect(jsonPath("$.nome").value("Vinicius"));
     }
 
     @Test
@@ -141,9 +163,9 @@ class AuthEPerfilIntegrationTest {
     void deveRetornarUnauthorizedParaSenhaIncorreta() throws Exception {
         String payloadRegistro = """
                 {
-                  "nome": "Sofia",
+                  "nome": "Vinicius",
                   "sobrenome": "Fagundes",
-                  "email": "sofia@exemplo.com",
+                  "email": "Vinicius@exemplo.com",
                   "senha": "SenhaForte123"
                 }
                 """;
@@ -155,7 +177,7 @@ class AuthEPerfilIntegrationTest {
 
         String payloadLoginErrado = """
                 {
-                  "email": "sofia@exemplo.com",
+                  "email": "Vinicius@exemplo.com",
                   "senha": "SenhaErrada999"
                 }
                 """;
@@ -169,8 +191,8 @@ class AuthEPerfilIntegrationTest {
     }
 
     @Test
-    @DisplayName("Deve bloquear acesso a /usuarios/me sem token, com token invalido ou quando usuario for bloqueado")
-    void deveBloquearAcessoNaoAutenticadoOuUsuarioBloqueado() throws Exception {
+    @DisplayName("Deve bloquear acesso a /usuarios/me sem token, com token invalido ou quando usuario for excluido logicamente")
+    void deveBloquearAcessoNaoAutenticadoOuUsuarioExcluido() throws Exception {
         // Sem token
         mockMvc.perform(get("/usuarios/me"))
                 .andExpect(status().isForbidden());
@@ -180,12 +202,12 @@ class AuthEPerfilIntegrationTest {
                         .header("Authorization", "Bearer token.invalido.aqui"))
                 .andExpect(status().isForbidden());
 
-        // Cadastra, faz login e bloqueia a conta no banco em seguida
+        // Cadastra, faz login e exclui logicamente a conta no banco em seguida
         String payloadRegistro = """
                 {
                   "nome": "Conta",
-                  "sobrenome": "Bloqueada",
-                  "email": "bloqueada@exemplo.com",
+                  "sobrenome": "Excluida",
+                  "email": "excluida@exemplo.com",
                   "senha": "SenhaForte123"
                 }
                 """;
@@ -198,14 +220,15 @@ class AuthEPerfilIntegrationTest {
         MvcResult loginResult = mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                { "email": "bloqueada@exemplo.com", "senha": "SenhaForte123" }
+                                { "email": "excluida@exemplo.com", "senha": "SenhaForte123" }
                                 """))
                 .andReturn();
 
         String token = extrairCampoJson(loginResult.getResponse().getContentAsString(), "token");
 
-        Usuario usuario = usuarioRepository.findByEmail("bloqueada@exemplo.com").orElseThrow();
-        usuario.bloquear();
+        Usuario usuario = usuarioRepository.findByEmailAndStatusNot("excluida@exemplo.com", StatusUsuario.EXCLUIDO)
+                .orElseThrow();
+        usuario.excluirLogicamente(Instant.now());
         usuarioRepository.save(usuario);
 
         // Token ainda esta no prazo, mas JwtAuthFilter barra imediatamente porque estaAtivo() == false
@@ -213,20 +236,20 @@ class AuthEPerfilIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
 
-        // Nova tentativa de login tambem deve retornar 403 ProblemDetail
+        // Nova tentativa de login tambem deve retornar 401 ProblemDetail (usuario excluido e ignorado)
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                { "email": "bloqueada@exemplo.com", "senha": "SenhaForte123" }
+                                { "email": "excluida@exemplo.com", "senha": "SenhaForte123" }
                                 """))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.type").value("urn:scheduler:erro:usuario-inativo-ou-bloqueado"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.type").value("urn:scheduler:erro:credenciais-invalidas"));
     }
 
     @Test
     @DisplayName("Deve retornar ProblemDetail 400 Bad Request quando o JSON enviado estiver malformado")
     void deveRetornarBadRequestParaJsonMalformado() throws Exception {
-        String jsonQuebrado = "{ \"email\": \"sofia@exemplo.com\", ";
+        String jsonQuebrado = "{ \"email\": \"Vinicius@exemplo.com\", ";
 
         mockMvc.perform(post("/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

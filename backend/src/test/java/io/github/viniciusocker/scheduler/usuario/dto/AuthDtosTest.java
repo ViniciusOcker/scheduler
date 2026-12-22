@@ -1,8 +1,12 @@
 package io.github.viniciusocker.scheduler.usuario.dto;
 
+import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -15,7 +19,8 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AuthDtosTest {
 
@@ -103,7 +108,7 @@ class AuthDtosTest {
                 .email("vinicius@exemplo.com")
                 .senhaHash("hash")
                 .status(StatusUsuario.ATIVO)
-                .admin(true)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN))
                 .criadoEm(agora)
                 .alteradoEm(agora)
                 .build();
@@ -115,7 +120,8 @@ class AuthDtosTest {
         assertEquals("Fagundes", response.sobrenome());
         assertEquals("vinicius@exemplo.com", response.email());
         assertEquals(StatusUsuario.ATIVO, response.status());
-        assertTrue(response.admin());
+        assertTrue(response.papeisGlobais().contains(PapelGlobal.SYSADMIN));
+        assertTrue(response.papeisGlobais().contains(PapelGlobal.USUARIO));
         assertEquals(agora, response.criadoEm());
         assertEquals(agora, response.alteradoEm());
     }

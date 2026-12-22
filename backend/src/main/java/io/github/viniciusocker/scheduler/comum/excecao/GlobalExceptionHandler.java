@@ -1,5 +1,10 @@
 package io.github.viniciusocker.scheduler.comum.excecao;
 
+import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
+import io.github.viniciusocker.scheduler.organizacao.excecao.OrganizacaoNaoEncontradaException;
+import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
+import io.github.viniciusocker.scheduler.punicao.excecao.AlvoPunidoException;
+import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaException;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
 import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioInativoOuBloqueadoException;
@@ -96,6 +101,36 @@ public class GlobalExceptionHandler {
                 "urn:scheduler:erro:interno",
                 "Erro interno do servidor",
                 "Ocorreu um erro inesperado. Tente novamente mais tarde."
+        );
+    }
+
+    @ExceptionHandler(OrganizacaoNaoEncontradaException.class)
+    public ProblemDetail handleOrganizacaoNaoEncontrada(OrganizacaoNaoEncontradaException ex) {
+        return criarProblemDetail(
+                HttpStatus.NOT_FOUND,
+                "urn:scheduler:erro:organizacao-nao-encontrada",
+                "Organizacao nao encontrada",
+                ex.getMessage()
+        );
+    }
+
+    @ExceptionHandler({PermissaoOrganizacaoNegadaException.class, AlvoPunidoException.class})
+    public ProblemDetail handleAcessoNegadoOuPunido(NegocioException ex) {
+        return criarProblemDetail(
+                HttpStatus.FORBIDDEN,
+                "urn:scheduler:erro:acesso-negado",
+                "Acesso negado",
+                ex.getMessage()
+        );
+    }
+
+    @ExceptionHandler({OperacaoOrganizacaoInvalidaException.class, PunicaoInvalidaException.class})
+    public ProblemDetail handleOperacaoInvalida(NegocioException ex) {
+        return criarProblemDetail(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "urn:scheduler:erro:operacao-invalida",
+                "Operacao invalida",
+                ex.getMessage()
         );
     }
 

@@ -9,6 +9,12 @@ spring:
       hibernate:
         format_sql: true
 
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 security:
   jwt:
     # Chave HS256 (mínimo 32 caracteres / 256 bits) - sobrescrever via env var em produção

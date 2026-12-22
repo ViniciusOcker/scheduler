@@ -1,4 +1,14 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
-public class TipoAcaoAuditoria {
+public enum TipoAcaoAuditoria {
+    ORGANIZACAO_CRIADA,
+    NOME_ALTERADO,
+    CONVITE_ENVIADO,
+    CONVITE_ACEITO,
+    CONVITE_RECUSADO,
+    CONVITE_CANCELADO,
+    MEMBRO_SAIU,
+    POSSE_TRANSFERIDA,
+    EXCLUSAO_LOGICA_SOLICITADA,
+    EXCLUSAO_REVERTIDA_ADMIN
 }

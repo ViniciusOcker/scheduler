@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.comum.seguranca;
 
+import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -12,6 +13,8 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -69,23 +72,36 @@ public class JwtService {
         return expirationSeconds;
     }
 
-    public String gerarToken(UUID usuarioId, String email) {
+    public String gerarToken(UUID usuarioId, Set<PapelGlobal> papeis) {
         Instant agora = Instant.now();
+        List<String> nomesPapeis = papeis.stream()
+                .map(Enum::name)
+                .toList();
+
         return Jwts.builder()
                 .subject(usuarioId.toString())
-                .claim("email", email)
+                .claim("papeis", nomesPapeis)
                 .issuedAt(Date.from(agora))
                 .expiration(Date.from(agora.plusSeconds(expiracaoSegundos)))
                 .signWith(chaveSecreta)
                 .compact();
     }
 
+    @SuppressWarnings("unchecked")
+    public List<String> extrairPapeis(String token) {
+        List<String> papeis = extrairClaims(token).get("papeis", List.class);
+        return papeis != null ? papeis : List.of();
+    }
+
     public UUID extrairUsuarioId(String token) {
-        Claims claims = Jwts.parser()
+        return UUID.fromString(extrairClaims(token).getSubject());
+    }
+
+    private Claims extrairClaims(String token) {
+        return Jwts.parser()
                 .verifyWith(chaveSecreta)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        return UUID.fromString(claims.getSubject());
     }
 }

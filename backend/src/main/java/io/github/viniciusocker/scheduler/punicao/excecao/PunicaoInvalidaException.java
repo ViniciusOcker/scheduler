@@ -1,4 +1,10 @@
 package io.github.viniciusocker.scheduler.punicao.excecao;
 
-public class PunicaoInvalidaException {
+import io.github.viniciusocker.scheduler.comum.excecao.NegocioException;
+
+public class PunicaoInvalidaException extends NegocioException {
+
+    public PunicaoInvalidaException(String mensagem) {
+        super(mensagem);
+    }
 }

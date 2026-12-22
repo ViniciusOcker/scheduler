@@ -1,4 +1,7 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
-public class PapelOrganizacao {
+public enum PapelOrganizacao {
+    GERENCIA,
+    SECRETARIA,
+    ATENDENTE
 }
