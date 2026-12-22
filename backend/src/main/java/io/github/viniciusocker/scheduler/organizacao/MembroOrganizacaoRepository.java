@@ -1,6 +1,10 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,4 +21,65 @@ public interface MembroOrganizacaoRepository extends JpaRepository<MembroOrganiz
     List<MembroOrganizacao> findByOrganizacaoId(UUID organizacaoId);
 
     void deleteByOrganizacaoId(UUID organizacaoId);
+
+    @Query(
+            value = """
+                    SELECT m FROM MembroOrganizacao m
+                    JOIN FETCH m.organizacao o
+                    JOIN FETCH o.dono
+                    WHERE m.usuario.id = :usuarioId
+                      AND o.status = :statusOrg
+                      AND (:papel IS NULL OR m.papel = :papel)
+                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                    """,
+            countQuery = """
+                    SELECT COUNT(m) FROM MembroOrganizacao m
+                    JOIN m.organizacao o
+                    WHERE m.usuario.id = :usuarioId
+                      AND o.status = :statusOrg
+                      AND (:papel IS NULL OR m.papel = :papel)
+                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                    """
+    )
+    Page<MembroOrganizacao> buscarMinhasOrganizacoes(
+            @Param("usuarioId") UUID usuarioId,
+            @Param("statusOrg") StatusOrganizacao statusOrg,
+            @Param("nome") String nome,
+            @Param("papel") PapelOrganizacao papel,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    SELECT m FROM MembroOrganizacao m
+                    JOIN FETCH m.usuario u
+                    JOIN FETCH m.organizacao o
+                    WHERE o.id = :organizacaoId
+                      AND (:papel IS NULL OR m.papel = :papel)
+                      AND (
+                        :termo IS NULL
+                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', :termo, '%'))
+                      )
+                    """,
+            countQuery = """
+                    SELECT COUNT(m) FROM MembroOrganizacao m
+                    JOIN m.usuario u
+                    WHERE m.organizacao.id = :organizacaoId
+                      AND (:papel IS NULL OR m.papel = :papel)
+                      AND (
+                        :termo IS NULL
+                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', :termo, '%'))
+                      )
+                    """
+    )
+    Page<MembroOrganizacao> buscarMembrosDaOrganizacao(
+            @Param("organizacaoId") UUID organizacaoId,
+            @Param("termo") String termo,
+            @Param("papel") PapelOrganizacao papel,
+            Pageable pageable
+    );
 }

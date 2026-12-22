@@ -1,6 +1,10 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,4 +20,23 @@ public interface OrganizacaoRepository extends JpaRepository<Organizacao, UUID> 
     List<Organizacao> findByStatusAndExclusaoFisicaPrevistaParaBefore(StatusOrganizacao status, Instant referencia);
 
     long countByStatus(StatusOrganizacao status);
+
+    @Query(
+            value = """
+                    SELECT o FROM Organizacao o
+                    JOIN FETCH o.dono d
+                    WHERE (:status IS NULL OR o.status = :status)
+                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                    """,
+            countQuery = """
+                    SELECT COUNT(o) FROM Organizacao o
+                    WHERE (:status IS NULL OR o.status = :status)
+                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                    """
+    )
+    Page<Organizacao> buscarComoAdmin(
+            @Param("nome") String nome,
+            @Param("status") StatusOrganizacao status,
+            Pageable pageable
+    );
 }
