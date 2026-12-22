@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.OrganizacaoDetalheResponse;
 import io.github.viniciusocker.scheduler.organizacao.evento.OrganizacaoEvento;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OrganizacaoNaoEncontradaException;
@@ -16,6 +17,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
@@ -402,14 +407,33 @@ class OrganizacaoServiceTest {
         // listarAuditoria como dono (nao auditor global)
         assertTrue(organizacaoService.listarAuditoria(orgId, dono).isEmpty());
 
+        Pageable pageable = PageRequest.of(0, 20);
         // listarTodasComoAdmin
-        assertThrows(PermissaoOrganizacaoNegadaException.class, () -> organizacaoService.listarTodasComoAdmin(comum));
-        when(organizacaoRepository.findAll()).thenReturn(List.of(orgAtiva));
-        assertEquals(1, organizacaoService.listarTodasComoAdmin(auditor).size());
+        assertThrows(PermissaoOrganizacaoNegadaException.class,
+                () -> organizacaoService.listarTodasComoAdmin(comum, null, null, pageable));
+
+        when(organizacaoRepository.buscarTodasComFiltros("cli", StatusOrganizacao.ATIVA, pageable))
+                .thenReturn(new PageImpl<>(List.of(orgAtiva), pageable, 1));
+        assertEquals(1, organizacaoService.listarTodasComoAdmin(auditor, "  cli  ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
+        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, "  cli  ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
 
         // listarMinhasOrganizacoes
-        when(membroRepository.findByUsuarioIdAndOrganizacaoStatus(comum.getId(), StatusOrganizacao.ATIVA)).thenReturn(List.of());
-        assertTrue(organizacaoService.listarMinhasOrganizacoes(comum).isEmpty());
+        when(membroRepository.buscarMinhasOrganizacoes(comum.getId(), StatusOrganizacao.ATIVA, null, null, pageable))
+                .thenReturn(Page.empty(pageable));
+        assertTrue(organizacaoService.listarMinhasOrganizacoes(comum, "   ", null, pageable).isEmpty());
+
+        when(membroRepository.buscarMinhasOrganizacoes(comum.getId(), StatusOrganizacao.ATIVA, "clinica", PapelOrganizacao.GERENCIA, pageable))
+                .thenReturn(Page.empty(pageable));
+        assertTrue(organizacaoService.listarMinhasOrganizacoes(comum, "  clinica  ", PapelOrganizacao.GERENCIA, pageable).isEmpty());
+
+        // Cobre nomeFiltro com null e em branco em listarTodasComoAdmin
+        when(organizacaoRepository.buscarTodasComFiltros(null, StatusOrganizacao.ATIVA, pageable))
+                .thenReturn(new PageImpl<>(List.of(orgAtiva), pageable, 1));
+        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, null, StatusOrganizacao.ATIVA, pageable).getTotalElements());
+        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, "   ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
+
+// Cobre termo == null em normalizarTermo (via listarMinhasOrganizacoes)
+        assertTrue(organizacaoService.listarMinhasOrganizacoes(comum, null, null, pageable).isEmpty());
     }
 
     @Test
@@ -442,5 +466,176 @@ class OrganizacaoServiceTest {
 
         assertEquals(StatusOrganizacao.ATIVA, restaurada.getStatus());
         verify(eventPublisher).publishEvent(any(OrganizacaoEvento.class));
+    }
+
+    @Test
+    @DisplayName("Deve buscar detalhes da organizacao para membro e negar acesso para nao membro")
+    void deveBuscarDetalhesDaOrganizacao() {
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario estranho = criarUsuario(UUID.randomUUID(), "estranho@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica").dono(dono).status(StatusOrganizacao.ATIVA).build();
+        MembroOrganizacao membro = MembroOrganizacao.builder()
+                .organizacao(org).usuario(dono).papel(PapelOrganizacao.GERENCIA).build();
+
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), estranho.getId()))
+                .thenReturn(Optional.empty());
+        assertThrows(PermissaoOrganizacaoNegadaException.class,
+                () -> organizacaoService.buscarDetalhes(org.getId(), estranho));
+
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), dono.getId()))
+                .thenReturn(Optional.of(membro));
+        OrganizacaoDetalheResponse detalhe = organizacaoService.buscarDetalhes(org.getId(), dono);
+
+        assertEquals(org.getId(), detalhe.id());
+        assertEquals(PapelOrganizacao.GERENCIA, detalhe.meuPapel());
+        assertTrue(detalhe.ehDono());
+    }
+
+    @Test
+    @DisplayName("Deve listar membros para membro ou auditor global e negar para estranho")
+    void deveListarMembrosComControleDeAcesso() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario auditor = criarUsuario(UUID.randomUUID(), "auditor@exemplo.com", Set.of(PapelGlobal.AUDITOR));
+        Usuario estranho = criarUsuario(UUID.randomUUID(), "estranho@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica").dono(dono).status(StatusOrganizacao.ATIVA).build();
+
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(membroRepository.existsByOrganizacaoIdAndUsuarioId(org.getId(), estranho.getId())).thenReturn(false);
+        assertThrows(PermissaoOrganizacaoNegadaException.class,
+                () -> organizacaoService.listarMembros(org.getId(), estranho, null, null, pageable));
+
+        when(membroRepository.existsByOrganizacaoIdAndUsuarioId(org.getId(), auditor.getId())).thenReturn(false);
+        when(membroRepository.buscarMembrosDaOrganizacao(org.getId(), "ana", PapelOrganizacao.SECRETARIA, pageable))
+                .thenReturn(Page.empty(pageable));
+        assertTrue(organizacaoService.listarMembros(org.getId(), auditor, "  ana  ", PapelOrganizacao.SECRETARIA, pageable).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Deve validar alteracao de papel de membro")
+    void deveValidarAlteracaoDePapelDeMembro() {
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario userMembro = criarUsuario(UUID.randomUUID(), "membro@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica").dono(dono).status(StatusOrganizacao.ATIVA).build();
+        MembroOrganizacao membro = MembroOrganizacao.builder()
+                .organizacao(org).usuario(userMembro).papel(PapelOrganizacao.ATENDENTE).build();
+
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.alterarPapelMembro(org.getId(), userMembro.getId(), null, dono));
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.alterarPapelMembro(org.getId(), dono.getId(), PapelOrganizacao.ATENDENTE, dono));
+
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), userMembro.getId()))
+                .thenReturn(Optional.empty());
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.alterarPapelMembro(org.getId(), userMembro.getId(), PapelOrganizacao.GERENCIA, dono));
+
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), userMembro.getId()))
+                .thenReturn(Optional.of(membro));
+        when(membroRepository.save(membro)).thenReturn(membro);
+
+        MembroOrganizacao atualizado = organizacaoService.alterarPapelMembro(
+                org.getId(), userMembro.getId(), PapelOrganizacao.SECRETARIA, dono);
+        assertEquals(PapelOrganizacao.SECRETARIA, atualizado.getPapel());
+        verify(eventPublisher).publishEvent(any(OrganizacaoEvento.class));
+    }
+
+    @Test
+    @DisplayName("Deve validar remocao de membro")
+    void deveValidarRemocaoDeMembro() {
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario gerencia = criarUsuario(UUID.randomUUID(), "gerente@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario alvo = criarUsuario(UUID.randomUUID(), "alvo@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica").dono(dono).status(StatusOrganizacao.ATIVA).build();
+        MembroOrganizacao membroAlvo = MembroOrganizacao.builder()
+                .organizacao(org).usuario(alvo).papel(PapelOrganizacao.ATENDENTE).build();
+
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), gerencia.getId()))
+                .thenReturn(Optional.of(MembroOrganizacao.builder().organizacao(org).usuario(gerencia).papel(PapelOrganizacao.GERENCIA).build()));
+
+        // Nao pode remover o dono
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.removerMembro(org.getId(), dono.getId(), gerencia));
+        // Nao pode remover a si mesmo
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.removerMembro(org.getId(), gerencia.getId(), gerencia));
+
+        // Membro nao encontrado
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), alvo.getId()))
+                .thenReturn(Optional.empty());
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.removerMembro(org.getId(), alvo.getId(), gerencia));
+
+        // Remocao valida
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), alvo.getId()))
+                .thenReturn(Optional.of(membroAlvo));
+        organizacaoService.removerMembro(org.getId(), alvo.getId(), gerencia);
+        verify(membroRepository).delete(membroAlvo);
+    }
+
+    @Test
+    @DisplayName("Deve validar listagem de convites (meus e da organizacao) e cancelamento de convite")
+    void deveValidarListagemECancelamentoDeConvites() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario conv = criarUsuario(UUID.randomUUID(), "conv@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica").dono(dono).status(StatusOrganizacao.ATIVA).build();
+        Organizacao outraOrg = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Outra").dono(dono).status(StatusOrganizacao.ATIVA).build();
+
+        // Meus convites pendentes
+        ConviteOrganizacao pendente = ConviteOrganizacao.builder()
+                .id(UUID.randomUUID()).organizacao(org).emailConvidado("conv@exemplo.com")
+                .status(StatusConvite.PENDENTE).build();
+        when(conviteRepository.findByEmailConvidadoAndStatusAndOrganizacaoStatus(
+                "conv@exemplo.com", StatusConvite.PENDENTE, StatusOrganizacao.ATIVA))
+                .thenReturn(List.of(pendente));
+        assertEquals(1, organizacaoService.listarMeusConvitesPendentes(conv).size());
+
+        // Convites da organizacao
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(conviteRepository.buscarPorOrganizacaoEStatus(org.getId(), StatusConvite.PENDENTE, pageable))
+                .thenReturn(new PageImpl<>(List.of(pendente), pageable, 1));
+        assertEquals(1, organizacaoService.listarConvitesDaOrganizacao(org.getId(), dono, StatusConvite.PENDENTE, pageable).getTotalElements());
+
+        // Cancelar: convite nao encontrado
+        UUID idInexistente = UUID.randomUUID();
+        when(conviteRepository.findById(idInexistente)).thenReturn(Optional.empty());
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.cancelarConvite(org.getId(), idInexistente, dono));
+
+        // Cancelar: pertence a outra organizacao
+        ConviteOrganizacao deOutraOrg = ConviteOrganizacao.builder()
+                .id(UUID.randomUUID()).organizacao(outraOrg).status(StatusConvite.PENDENTE).build();
+        when(conviteRepository.findById(deOutraOrg.getId())).thenReturn(Optional.of(deOutraOrg));
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.cancelarConvite(org.getId(), deOutraOrg.getId(), dono));
+
+        // Cancelar: status diferente de PENDENTE
+        ConviteOrganizacao jaAceito = ConviteOrganizacao.builder()
+                .id(UUID.randomUUID()).organizacao(org).status(StatusConvite.ACEITO).build();
+        when(conviteRepository.findById(jaAceito.getId())).thenReturn(Optional.of(jaAceito));
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.cancelarConvite(org.getId(), jaAceito.getId(), dono));
+
+        // Cancelar valido
+        when(conviteRepository.findById(pendente.getId())).thenReturn(Optional.of(pendente));
+        organizacaoService.cancelarConvite(org.getId(), pendente.getId(), dono);
+        assertEquals(StatusConvite.CANCELADO, pendente.getStatus());
+        verify(conviteRepository).save(pendente);
     }
 }

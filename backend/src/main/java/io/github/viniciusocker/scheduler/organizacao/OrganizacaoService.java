@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.OrganizacaoDetalheResponse;
 import io.github.viniciusocker.scheduler.organizacao.evento.OrganizacaoEvento;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OrganizacaoNaoEncontradaException;
@@ -13,6 +14,8 @@ import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -258,25 +261,149 @@ public class OrganizacaoService {
     }
 
     @Transactional(readOnly = true)
-    public List<Organizacao> listarTodasComoAdmin(Usuario admin) {
+    public Page<Organizacao> listarTodasComoAdmin(
+            Usuario admin,
+            String nome,
+            StatusOrganizacao status,
+            Pageable pageable) {
         if (!admin.podeAuditarGlobalmente()) {
             throw new PermissaoOrganizacaoNegadaException("Acesso restrito a administradores e auditores do sistema.");
         }
-        List<Organizacao> todas = organizacaoRepository.findAll();
-        todas.forEach(org -> org.getDono().getEmail());
-        return todas;
+
+        String nomeFiltro = (nome == null || nome.isBlank()) ? null : nome.trim();
+        return organizacaoRepository.buscarTodasComFiltros(nomeFiltro, status, pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<MembroOrganizacao> listarMinhasOrganizacoes(Usuario usuario) {
-        List<MembroOrganizacao> membros = membroRepository.findByUsuarioIdAndOrganizacaoStatus(
-                usuario.getId(), StatusOrganizacao.ATIVA
+    public OrganizacaoDetalheResponse buscarDetalhes(UUID organizacaoId, Usuario ator) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        MembroOrganizacao membro = membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), ator.getId())
+                .orElseThrow(() -> new PermissaoOrganizacaoNegadaException("Voce nao pertence a esta organizacao."));
+        org.getDono().getEmail();
+        return OrganizacaoDetalheResponse.de(org, membro, ator.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MembroOrganizacao> listarMinhasOrganizacoes(
+            Usuario usuario, String nome, PapelOrganizacao papel, Pageable pageable) {
+        return membroRepository.buscarMinhasOrganizacoes(
+                usuario.getId(), StatusOrganizacao.ATIVA, normalizarTermo(nome), papel, pageable
         );
-        membros.forEach(m -> {
-            m.getOrganizacao().getNome();
-            m.getOrganizacao().getDono().getId();
-        });
-        return membros;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MembroOrganizacao> listarMembros(
+            UUID organizacaoId, Usuario ator, String termo, PapelOrganizacao papel, Pageable pageable) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        if (!membroRepository.existsByOrganizacaoIdAndUsuarioId(org.getId(), ator.getId())
+                && !ator.podeAuditarGlobalmente()) {
+            throw new PermissaoOrganizacaoNegadaException("Voce nao pertence a esta organizacao.");
+        }
+        return membroRepository.buscarMembrosDaOrganizacao(
+                org.getId(), normalizarTermo(termo), papel, pageable
+        );
+    }
+
+    @Transactional
+    public MembroOrganizacao alterarPapelMembro(
+            UUID organizacaoId, UUID membroUsuarioId, PapelOrganizacao novoPapel, Usuario ator) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        validarDonoOuGerencia(org, ator);
+
+        if (novoPapel == null) {
+            throw new OperacaoOrganizacaoInvalidaException("O novo papel e obrigatorio.");
+        }
+        if (org.ehDono(membroUsuarioId)) {
+            throw new OperacaoOrganizacaoInvalidaException("Nao e possivel alterar o papel do dono da organizacao.");
+        }
+
+        MembroOrganizacao membro = membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), membroUsuarioId)
+                .orElseThrow(() -> new OperacaoOrganizacaoInvalidaException("Membro nao encontrado nesta organizacao."));
+
+        PapelOrganizacao papelAnterior = membro.getPapel();
+        membro.alterarPapel(novoPapel);
+        MembroOrganizacao salvo = membroRepository.save(membro);
+
+        salvo.getUsuario().getEmail();
+        salvo.getOrganizacao().getDono().getId();
+
+        org.registrarAtividade();
+        organizacaoRepository.save(org);
+
+        publicarEvento(org, ator, TipoAcaoAuditoria.PAPEL_MEMBRO_ALTERADO,
+                "Papel de " + salvo.getUsuario().getEmail() + " alterado de " + papelAnterior + " para " + novoPapel);
+        return salvo;
+    }
+
+    @Transactional
+    public void removerMembro(UUID organizacaoId, UUID membroUsuarioId, Usuario ator) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        validarDonoOuGerencia(org, ator);
+
+        if (org.ehDono(membroUsuarioId)) {
+            throw new OperacaoOrganizacaoInvalidaException("Nao e possivel remover o dono da organizacao.");
+        }
+        if (ator.getId().equals(membroUsuarioId)) {
+            throw new OperacaoOrganizacaoInvalidaException("Use a opcao de sair da organizacao para se remover.");
+        }
+
+        MembroOrganizacao membro = membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), membroUsuarioId)
+                .orElseThrow(() -> new OperacaoOrganizacaoInvalidaException("Membro nao encontrado nesta organizacao."));
+
+        String emailRemovido = membro.getUsuario().getEmail();
+        membroRepository.delete(membro);
+
+        org.registrarAtividade();
+        organizacaoRepository.save(org);
+
+        publicarEvento(org, ator, TipoAcaoAuditoria.MEMBRO_REMOVIDO,
+                emailRemovido + " foi removido da organizacao.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConviteOrganizacao> listarMeusConvitesPendentes(Usuario ator) {
+        List<ConviteOrganizacao> convites = conviteRepository.findByEmailConvidadoAndStatusAndOrganizacaoStatus(
+                normalizarEmail(ator.getEmail()), StatusConvite.PENDENTE, StatusOrganizacao.ATIVA
+        );
+        convites.forEach(c -> c.getOrganizacao().getNome());
+        return convites;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ConviteOrganizacao> listarConvitesDaOrganizacao(
+            UUID organizacaoId, Usuario ator, StatusConvite status, Pageable pageable) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        validarDonoOuGerencia(org, ator);
+        return conviteRepository.buscarPorOrganizacaoEStatus(org.getId(), status, pageable);
+    }
+
+    @Transactional
+    public void cancelarConvite(UUID organizacaoId, UUID conviteId, Usuario ator) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        validarDonoOuGerencia(org, ator);
+
+        ConviteOrganizacao convite = conviteRepository.findById(conviteId)
+                .orElseThrow(() -> new OperacaoOrganizacaoInvalidaException("Convite nao encontrado."));
+
+        if (!convite.getOrganizacao().getId().equals(org.getId())) {
+            throw new OperacaoOrganizacaoInvalidaException("Este convite nao pertence a esta organizacao.");
+        }
+        if (convite.getStatus() != StatusConvite.PENDENTE) {
+            throw new OperacaoOrganizacaoInvalidaException("Apenas convites pendentes podem ser cancelados.");
+        }
+
+        convite.cancelar();
+        conviteRepository.save(convite);
+
+        publicarEvento(org, ator, TipoAcaoAuditoria.CONVITE_CANCELADO,
+                "Convite para " + convite.getEmailConvidado() + " foi cancelado.");
+    }
+
+    private String normalizarTermo(String termo) {
+        if (termo == null || termo.isBlank()) {
+            return null;
+        }
+        return termo.trim();
     }
 
     private Organizacao buscarAtiva(UUID organizacaoId) {

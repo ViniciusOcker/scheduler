@@ -1,6 +1,8 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
+import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
@@ -8,6 +10,8 @@ import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +66,37 @@ public class UsuarioService {
     @Transactional(readOnly = true)
     public PerfilUsuarioResponse buscarPerfil(Usuario usuarioAutenticado) {
         return PerfilUsuarioResponse.de(usuarioAutenticado);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AuthDtos.UsuarioResumoResponse> buscarAtivosPorTermo(String termo, Pageable pageable) {
+        String termoLimpo = normalizarTermoBusca(termo);
+        if (termoLimpo == null || termoLimpo.length() < 3) {
+            return Page.empty(pageable);
+        }
+        return usuarioRepository.buscarPorTermoEStatus(termoLimpo, StatusUsuario.ATIVO, pageable)
+                .map(AuthDtos.UsuarioResumoResponse::de);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PerfilUsuarioResponse> listarComoAdmin(
+            Usuario admin,
+            String termo,
+            StatusUsuario status,
+            PapelGlobal papel,
+            Pageable pageable) {
+        if (admin == null || !admin.podeAuditarGlobalmente()) {
+            throw new PermissaoOrganizacaoNegadaException("Acesso restrito a administradores e auditores do sistema.");
+        }
+        return usuarioRepository.buscarComoAdmin(normalizarTermoBusca(termo), status, papel, pageable)
+                .map(PerfilUsuarioResponse::de);
+    }
+
+    private String normalizarTermoBusca(String termo) {
+        if (termo == null || termo.isBlank()) {
+            return null;
+        }
+        return termo.trim();
     }
 
     private String normalizarEmail(String email) {

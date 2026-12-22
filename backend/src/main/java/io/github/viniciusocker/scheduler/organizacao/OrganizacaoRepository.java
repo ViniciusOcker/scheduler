@@ -21,22 +21,19 @@ public interface OrganizacaoRepository extends JpaRepository<Organizacao, UUID> 
 
     long countByStatus(StatusOrganizacao status);
 
-    @Query(
-            value = """
-                    SELECT o FROM Organizacao o
-                    JOIN FETCH o.dono d
-                    WHERE (:status IS NULL OR o.status = :status)
-                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
-                    """,
+    @Query(value = """
+            SELECT o FROM Organizacao o
+            JOIN FETCH o.dono
+            WHERE (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+              AND (:status IS NULL OR o.status = :status)
+            """,
             countQuery = """
                     SELECT COUNT(o) FROM Organizacao o
-                    WHERE (:status IS NULL OR o.status = :status)
-                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
-                    """
-    )
-    Page<Organizacao> buscarComoAdmin(
+                    WHERE (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                      AND (:status IS NULL OR o.status = :status)
+                    """)
+    Page<Organizacao> buscarTodasComFiltros(
             @Param("nome") String nome,
             @Param("status") StatusOrganizacao status,
-            Pageable pageable
-    );
+            Pageable pageable);
 }

@@ -1,10 +1,8 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRequest;
-import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
+import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
 import org.junit.jupiter.api.DisplayName;
@@ -14,9 +12,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -221,5 +224,84 @@ class UsuarioServiceTest {
         assertEquals("Ocker", perfil.sobrenome());
         assertEquals("vinicius@exemplo.com", perfil.email());
         assertTrue(perfil.papeisGlobais().contains(PapelGlobal.SYSADMIN));
+    }
+
+    @Test
+    @DisplayName("Deve retornar pagina vazia ao buscar usuarios ativos com termo nulo, em branco ou menor que 3 caracteres")
+    void deveRetornarPaginaVaziaParaTermoCurtoOuNulo() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        assertTrue(usuarioService.buscarAtivosPorTermo(null, pageable).isEmpty());
+        assertTrue(usuarioService.buscarAtivosPorTermo("   ", pageable).isEmpty());
+        assertTrue(usuarioService.buscarAtivosPorTermo("vi", pageable).isEmpty());
+
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    @DisplayName("Deve buscar usuarios ativos por termo normalizado e mapear para UsuarioResumoResponse")
+    void deveBuscarUsuariosAtivosPorTermo() {
+        Pageable pageable = PageRequest.of(0, 10);
+        Usuario usuario = Usuario.builder()
+                .id(UUID.randomUUID())
+                .nome("Vinicius")
+                .sobrenome("Ocker")
+                .email("vinicius@exemplo.com")
+                .status(StatusUsuario.ATIVO)
+                .build();
+
+        when(usuarioRepository.buscarPorTermoEStatus("vin", StatusUsuario.ATIVO, pageable))
+                .thenReturn(new PageImpl<>(List.of(usuario), pageable, 1));
+
+        Page<UsuarioResumoResponse> resultado = usuarioService.buscarAtivosPorTermo("  vin  ", pageable);
+
+        assertEquals(1, resultado.getTotalElements());
+        assertEquals(usuario.getId(), resultado.getContent().get(0).id());
+        assertEquals("Vinicius", resultado.getContent().get(0).nome());
+        assertEquals("vinicius@exemplo.com", resultado.getContent().get(0).email());
+    }
+
+    @Test
+    @DisplayName("Deve negar listagem administrativa quando usuario for nulo ou nao puder auditar globalmente")
+    void deveNegarListagemAdminSemPermissao() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Usuario comum = Usuario.builder()
+                .id(UUID.randomUUID())
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
+                .build();
+
+        assertThrows(PermissaoOrganizacaoNegadaException.class,
+                () -> usuarioService.listarComoAdmin(null, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable));
+        assertThrows(PermissaoOrganizacaoNegadaException.class,
+                () -> usuarioService.listarComoAdmin(comum, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable));
+
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    @DisplayName("Deve listar usuarios como admin com filtros opcionais")
+    void deveListarUsuariosComoAdminComSucesso() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Usuario admin = Usuario.builder()
+                .id(UUID.randomUUID())
+                .papeisGlobais(Set.of(PapelGlobal.AUDITOR))
+                .build();
+        Usuario encontrado = Usuario.builder()
+                .id(UUID.randomUUID())
+                .nome("Maria")
+                .sobrenome("Silva")
+                .email("maria@exemplo.com")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
+                .build();
+
+        when(usuarioRepository.buscarComoAdmin("maria", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable))
+                .thenReturn(new PageImpl<>(List.of(encontrado), pageable, 1));
+
+        Page<PerfilUsuarioResponse> resultado = usuarioService.listarComoAdmin(
+                admin, "  maria  ", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
+
+        assertEquals(1, resultado.getTotalElements());
+        assertEquals("maria@exemplo.com", resultado.getContent().get(0).email());
     }
 }

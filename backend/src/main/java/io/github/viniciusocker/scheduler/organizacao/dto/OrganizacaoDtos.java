@@ -143,4 +143,60 @@ public final class OrganizacaoDtos {
             );
         }
     }
+
+    public record AlterarPapelMembroRequest(
+            @NotNull(message = "Novo papel e obrigatorio")
+            PapelOrganizacao papel
+    ) {
+    }
+
+    public record OrganizacaoDetalheResponse(
+            UUID id,
+            String nome,
+            UUID donoId,
+            String donoEmail,
+            StatusOrganizacao status,
+            PapelOrganizacao meuPapel,
+            boolean ehDono,
+            Instant ultimaAtividadeEm,
+            Instant criadoEm,
+            Instant alteradoEm
+    ) {
+        public static OrganizacaoDetalheResponse de(Organizacao org, MembroOrganizacao membro, UUID usuarioId) {
+            return new OrganizacaoDetalheResponse(
+                    org.getId(),
+                    org.getNome(),
+                    org.getDono().getId(),
+                    org.getDono().getEmail(),
+                    org.getStatus(),
+                    membro.getPapel(),
+                    org.ehDono(usuarioId),
+                    org.getUltimaAtividadeEm(),
+                    org.getCriadoEm(),
+                    org.getAlteradoEm()
+            );
+        }
+    }
+
+    public record MembroOrganizacaoResponse(
+            UUID usuarioId,
+            String nome,
+            String sobrenome,
+            String email,
+            PapelOrganizacao papel,
+            boolean ehDono
+    ) {
+        public static MembroOrganizacaoResponse de(MembroOrganizacao membro) {
+            var u = membro.getUsuario();
+            var org = membro.getOrganizacao();
+            return new MembroOrganizacaoResponse(
+                    u.getId(),
+                    u.getNome(),
+                    u.getSobrenome(),
+                    u.getEmail(),
+                    membro.getPapel(),
+                    org.ehDono(u.getId())
+            );
+        }
+    }
 }

@@ -4,6 +4,9 @@ import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.*;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -26,14 +29,6 @@ public class OrganizacaoController {
         Organizacao criada = organizacaoService.criar(usuario, request.nome());
         URI location = URI.create("/organizacoes/" + criada.getId());
         return ResponseEntity.created(location).body(OrganizacaoResponse.de(criada));
-    }
-
-    @GetMapping("/minhas")
-    public ResponseEntity<List<MinhaOrganizacaoResponse>> listarMinhas(@AuthenticationPrincipal Usuario usuario) {
-        List<MinhaOrganizacaoResponse> lista = organizacaoService.listarMinhasOrganizacoes(usuario).stream()
-                .map(m -> MinhaOrganizacaoResponse.de(m, usuario.getId()))
-                .toList();
-        return ResponseEntity.ok(lista);
     }
 
     @PatchMapping("/{organizacaoId}/nome")
@@ -91,5 +86,78 @@ public class OrganizacaoController {
                 .map(AuditoriaResponse::de)
                 .toList();
         return ResponseEntity.ok(auditoria);
+    }
+
+    @GetMapping("/minhas")
+    public ResponseEntity<Page<MinhaOrganizacaoResponse>> listarMinhas(
+            @AuthenticationPrincipal Usuario usuario,
+            @RequestParam(required = false) String nome,
+            @RequestParam(required = false) PapelOrganizacao papel,
+            @PageableDefault(size = 20, sort = "organizacao.nome") Pageable pageable) {
+        Page<MinhaOrganizacaoResponse> pagina = organizacaoService
+                .listarMinhasOrganizacoes(usuario, nome, papel, pageable)
+                .map(m -> MinhaOrganizacaoResponse.de(m, usuario.getId()));
+        return ResponseEntity.ok(pagina);
+    }
+
+    @GetMapping("/{organizacaoId}")
+    public ResponseEntity<OrganizacaoDetalheResponse> buscarDetalhes(
+            @PathVariable UUID organizacaoId,
+            @AuthenticationPrincipal Usuario usuario) {
+        return ResponseEntity.ok(organizacaoService.buscarDetalhes(organizacaoId, usuario));
+    }
+
+    @GetMapping("/{organizacaoId}/membros")
+    public ResponseEntity<Page<MembroOrganizacaoResponse>> listarMembros(
+            @PathVariable UUID organizacaoId,
+            @AuthenticationPrincipal Usuario usuario,
+            @RequestParam(required = false) String termo,
+            @RequestParam(required = false) PapelOrganizacao papel,
+            @PageableDefault(size = 20, sort = "usuario.nome") Pageable pageable) {
+        Page<MembroOrganizacaoResponse> pagina = organizacaoService
+                .listarMembros(organizacaoId, usuario, termo, papel, pageable)
+                .map(MembroOrganizacaoResponse::de);
+        return ResponseEntity.ok(pagina);
+    }
+
+    @PatchMapping("/{organizacaoId}/membros/{usuarioId}/papel")
+    public ResponseEntity<MembroOrganizacaoResponse> alterarPapelMembro(
+            @PathVariable UUID organizacaoId,
+            @PathVariable UUID usuarioId,
+            @AuthenticationPrincipal Usuario usuario,
+            @Valid @RequestBody AlterarPapelMembroRequest request) {
+        MembroOrganizacao atualizado = organizacaoService.alterarPapelMembro(
+                organizacaoId, usuarioId, request.papel(), usuario);
+        return ResponseEntity.ok(MembroOrganizacaoResponse.de(atualizado));
+    }
+
+    @DeleteMapping("/{organizacaoId}/membros/{usuarioId}")
+    public ResponseEntity<Void> removerMembro(
+            @PathVariable UUID organizacaoId,
+            @PathVariable UUID usuarioId,
+            @AuthenticationPrincipal Usuario usuario) {
+        organizacaoService.removerMembro(organizacaoId, usuarioId, usuario);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{organizacaoId}/convites")
+    public ResponseEntity<Page<ConviteResponse>> listarConvites(
+            @PathVariable UUID organizacaoId,
+            @AuthenticationPrincipal Usuario usuario,
+            @RequestParam(required = false) StatusConvite status,
+            @PageableDefault(size = 20, sort = "criadoEm") Pageable pageable) {
+        Page<ConviteResponse> pagina = organizacaoService
+                .listarConvitesDaOrganizacao(organizacaoId, usuario, status, pageable)
+                .map(ConviteResponse::de);
+        return ResponseEntity.ok(pagina);
+    }
+
+    @DeleteMapping("/{organizacaoId}/convites/{conviteId}")
+    public ResponseEntity<Void> cancelarConvite(
+            @PathVariable UUID organizacaoId,
+            @PathVariable UUID conviteId,
+            @AuthenticationPrincipal Usuario usuario) {
+        organizacaoService.cancelarConvite(organizacaoId, conviteId, usuario);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,16 +1,22 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.UsuarioResumoResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,5 +58,22 @@ class UsuarioControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(perfilEsperado, response.getBody());
         verify(usuarioService).buscarPerfil(usuario);
+    }
+
+    @Test
+    @DisplayName("Deve retornar 200 OK com pagina de usuarios resumidos na busca por termo")
+    void deveBuscarUsuariosPorTermo() {
+        Pageable pageable = PageRequest.of(0, 10);
+        var resumo = new UsuarioResumoResponse(UUID.randomUUID(), "Vinicius", "Ocker", "vinicius@exemplo.com");
+        Page<UsuarioResumoResponse> pagina = new PageImpl<>(List.of(resumo), pageable, 1);
+
+        when(usuarioService.buscarAtivosPorTermo("vin", pageable)).thenReturn(pagina);
+
+        ResponseEntity<Page<UsuarioResumoResponse>> response = usuarioController.buscarPorTermo("vin", pageable);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(1, response.getBody().getTotalElements());
+        assertEquals(resumo, response.getBody().getContent().get(0));
+        verify(usuarioService).buscarAtivosPorTermo("vin", pageable);
     }
 }

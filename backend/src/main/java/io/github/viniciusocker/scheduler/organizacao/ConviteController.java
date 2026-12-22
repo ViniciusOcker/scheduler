@@ -1,14 +1,13 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -32,5 +31,13 @@ public class ConviteController {
             @AuthenticationPrincipal Usuario usuario) {
         organizacaoService.recusarConvite(conviteId, usuario);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<List<OrganizacaoDtos.ConviteResponse>> listarMeus(@AuthenticationPrincipal Usuario usuario) {
+        List<OrganizacaoDtos.ConviteResponse> convites = organizacaoService.listarMeusConvitesPendentes(usuario).stream()
+                .map(OrganizacaoDtos.ConviteResponse::de)
+                .toList();
+        return ResponseEntity.ok(convites);
     }
 }

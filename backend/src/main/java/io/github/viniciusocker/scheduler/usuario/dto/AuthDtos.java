@@ -77,4 +77,20 @@ public final class AuthDtos {
             );
         }
     }
+
+    public record UsuarioResumoResponse(
+            UUID id,
+            String nome,
+            String sobrenome,
+            String email
+    ) {
+        public static UsuarioResumoResponse de(Usuario usuario) {
+            return new UsuarioResumoResponse(
+                    usuario.getId(),
+                    usuario.getNome(),
+                    usuario.getSobrenome(),
+                    usuario.getEmail()
+            );
+        }
+    }
 }

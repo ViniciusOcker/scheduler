@@ -131,6 +131,7 @@ class OrganizacaoIntegrationTest {
                         .header("Authorization", tokenAdmin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ATIVA"));
+
     }
 
     private String extrairCampo(String json, String campo) {
@@ -141,7 +142,7 @@ class OrganizacaoIntegrationTest {
     }
 
     @Test
-    @DisplayName("Fluxo complementar: listar minhas, alterar nome, recusar convite, transferir posse, sair e listar todas como admin")
+    @DisplayName("Fluxo complementar: listar minhas, detalhes, alterar nome, convites (listar/cancelar/recusar/me), membros (listar/papel/remover), transferir posse, sair e listar todas como admin")
     void deveExecutarFluxoComplementarDeEndpoints() throws Exception {
         // 1. Criar organizacao
         MvcResult createRes = mockMvc.perform(post("/organizacoes")
@@ -155,15 +156,24 @@ class OrganizacaoIntegrationTest {
 
         String orgId = extrairCampo(createRes.getResponse().getContentAsString(), "id");
 
-        // 2. Listar minhas organizacoes
+        // 2. Listar minhas organizacoes (paginado + filtro por nome)
         mockMvc.perform(get("/organizacoes/minhas")
+                        .param("nome", "Inicial")
                         .header("Authorization", tokenDono))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].organizacaoId").value(orgId))
-                .andExpect(jsonPath("$[0].ehDono").value(true));
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].organizacaoId").value(orgId))
+                .andExpect(jsonPath("$.content[0].ehDono").value(true));
 
-        // 3. Alterar nome
+        // 3. Buscar detalhes da organizacao
+        mockMvc.perform(get("/organizacoes/" + orgId)
+                        .header("Authorization", tokenDono))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(orgId))
+                .andExpect(jsonPath("$.meuPapel").value("GERENCIA"))
+                .andExpect(jsonPath("$.ehDono").value(true));
+
+        // 4. Alterar nome
         mockMvc.perform(patch("/organizacoes/" + orgId + "/nome")
                         .header("Authorization", tokenDono)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -173,7 +183,30 @@ class OrganizacaoIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Clinica Atualizada"));
 
-        // 4. Enviar convite e recusar
+        // 5. Enviar convite, listar na org e cancelar
+        MvcResult conviteCancelarRes = mockMvc.perform(post("/organizacoes/" + orgId + "/convites")
+                        .header("Authorization", tokenDono)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "emailConvidado": "conv@exemplo.com", "papel": "SECRETARIA" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        String conviteCancelarId = extrairCampo(conviteCancelarRes.getResponse().getContentAsString(), "id");
+
+        mockMvc.perform(get("/organizacoes/" + orgId + "/convites")
+                        .param("status", "PENDENTE")
+                        .header("Authorization", tokenDono))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(conviteCancelarId));
+
+        mockMvc.perform(delete("/organizacoes/" + orgId + "/convites/" + conviteCancelarId)
+                        .header("Authorization", tokenDono))
+                .andExpect(status().isNoContent());
+
+        // 6. Enviar convite, listar em /convites/me e recusar
         MvcResult conviteRecusarRes = mockMvc.perform(post("/organizacoes/" + orgId + "/convites")
                         .header("Authorization", tokenDono)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -185,16 +218,22 @@ class OrganizacaoIntegrationTest {
 
         String conviteRecusarId = extrairCampo(conviteRecusarRes.getResponse().getContentAsString(), "id");
 
+        mockMvc.perform(get("/convites/me")
+                        .header("Authorization", tokenConvidado))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(conviteRecusarId));
+
         mockMvc.perform(post("/convites/" + conviteRecusarId + "/recusar")
                         .header("Authorization", tokenConvidado))
                 .andExpect(status().isNoContent());
 
-        // 5. Enviar novo convite e aceitar para poder transferir a posse depois
+        // 7. Enviar novo convite e aceitar para gerir membro e transferir posse
         MvcResult conviteAceitarRes = mockMvc.perform(post("/organizacoes/" + orgId + "/convites")
                         .header("Authorization", tokenDono)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                { "emailConvidado": "conv@exemplo.com", "papel": "GERENCIA" }
+                                { "emailConvidado": "conv@exemplo.com", "papel": "SECRETARIA" }
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn();
@@ -205,7 +244,26 @@ class OrganizacaoIntegrationTest {
                         .header("Authorization", tokenConvidado))
                 .andExpect(status().isNoContent());
 
-        // 6. Transferir posse para o convidado
+        // 8. Listar/buscar membros da organizacao
+        mockMvc.perform(get("/organizacoes/" + orgId + "/membros")
+                        .param("termo", "conv")
+                        .header("Authorization", tokenDono))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].email").value("conv@exemplo.com"))
+                .andExpect(jsonPath("$.content[0].papel").value("SECRETARIA"));
+
+        // 9. Alterar papel do membro
+        mockMvc.perform(patch("/organizacoes/" + orgId + "/membros/" + convidado.getId() + "/papel")
+                        .header("Authorization", tokenDono)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "papel": "GERENCIA" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.papel").value("GERENCIA"));
+
+        // 10. Transferir posse para o convidado
         mockMvc.perform(post("/organizacoes/" + orgId + "/transferir-posse")
                         .header("Authorization", tokenDono)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -215,16 +273,38 @@ class OrganizacaoIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.donoId").value(convidado.getId().toString()));
 
-        // 7. Antigo dono agora pode sair da organizacao
+        // 11. Antigo dono agora pode sair da organizacao
         mockMvc.perform(delete("/organizacoes/" + orgId + "/membros/me")
                         .header("Authorization", tokenDono))
                 .andExpect(status().isNoContent());
 
-        // 8. Admin lista todas as organizacoes
+        // 12. Admin lista todas as organizacoes (paginado + filtro)
         mockMvc.perform(get("/admin/organizacoes")
+                        .param("nome", "Atualizada")
+                        .param("status", "ATIVA")
                         .header("Authorization", tokenAdmin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].nome").value("Clinica Atualizada"));
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].nome").value("Clinica Atualizada"));
+
+        // 12.1. Novo dono convida admin, admin aceita e novo dono remove o admin
+        MvcResult conviteRemoverRes = mockMvc.perform(post("/organizacoes/" + orgId + "/convites")
+                        .header("Authorization", tokenConvidado)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        { "emailConvidado": "admin@exemplo.com", "papel": "ATENDENTE" }
+                        """))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        String conviteRemoverId = extrairCampo(conviteRemoverRes.getResponse().getContentAsString(), "id");
+
+        mockMvc.perform(post("/convites/" + conviteRemoverId + "/aceitar")
+                        .header("Authorization", tokenAdmin))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(delete("/organizacoes/" + orgId + "/membros/" + admin.getId())
+                        .header("Authorization", tokenConvidado))
+                .andExpect(status().isNoContent());
     }
 }
