@@ -24,12 +24,12 @@ public interface OrganizacaoRepository extends JpaRepository<Organizacao, UUID> 
     @Query(value = """
             SELECT o FROM Organizacao o
             JOIN FETCH o.dono
-            WHERE (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+            WHERE (CAST(:nome AS string) IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
               AND (:status IS NULL OR o.status = :status)
             """,
             countQuery = """
                     SELECT COUNT(o) FROM Organizacao o
-                    WHERE (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                    WHERE (CAST(:nome AS string) IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
                       AND (:status IS NULL OR o.status = :status)
                     """)
     Page<Organizacao> buscarTodasComFiltros(

@@ -1,21 +1,27 @@
 import { useAuth } from '../../comum/contextos/AuthContext';
+import type { PapelGlobal } from '../tipos/usuario.types';
+
+const LABEL_PAPEL: Record<PapelGlobal, string> = {
+  USUARIO: 'Usuário padrão',
+  OPERADOR: 'Operador',
+  AUDITOR: 'Auditor',
+  SYSADMIN: 'Administrador do sistema',
+};
 
 export function PerfilPage() {
-  const { usuario, logout } = useAuth();
+  const { usuario } = useAuth();
 
   if (!usuario) {
     return null;
   }
 
+  const papeisFormatados =
+    usuario.papeisGlobais?.length > 0
+      ? usuario.papeisGlobais.map((papel) => LABEL_PAPEL[papel] ?? papel).join(', ')
+      : 'Nenhum';
+
   return (
     <main className="container-painel">
-      <header className="cabecalho-painel">
-        <h1>Scheduler</h1>
-        <button type="button" onClick={logout} className="btn-secundario">
-          Sair
-        </button>
-      </header>
-
       <section className="card">
         <div className="topo-perfil">
           <h2>Meu Perfil</h2>
@@ -35,7 +41,7 @@ export function PerfilPage() {
           </div>
           <div>
             <dt>Perfil do sistema</dt>
-            <dd>{usuario.admin ? 'Administrador' : 'Usuario padrao'}</dd>
+            <dd>{papeisFormatados}</dd>
           </div>
           <div>
             <dt>Cadastrado em</dt>

@@ -30,7 +30,7 @@ public interface MembroOrganizacaoRepository extends JpaRepository<MembroOrganiz
                     WHERE m.usuario.id = :usuarioId
                       AND o.status = :statusOrg
                       AND (:papel IS NULL OR m.papel = :papel)
-                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                      AND (CAST(:nome AS string) IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
                     """,
             countQuery = """
                     SELECT COUNT(m) FROM MembroOrganizacao m
@@ -38,7 +38,7 @@ public interface MembroOrganizacaoRepository extends JpaRepository<MembroOrganiz
                     WHERE m.usuario.id = :usuarioId
                       AND o.status = :statusOrg
                       AND (:papel IS NULL OR m.papel = :papel)
-                      AND (:nome IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', :nome, '%')))
+                      AND (CAST(:nome AS string) IS NULL OR LOWER(o.nome) LIKE LOWER(CONCAT('%', CAST(:nome AS string), '%')))
                     """
     )
     Page<MembroOrganizacao> buscarMinhasOrganizacoes(
@@ -57,10 +57,10 @@ public interface MembroOrganizacaoRepository extends JpaRepository<MembroOrganiz
                     WHERE o.id = :organizacaoId
                       AND (:papel IS NULL OR m.papel = :papel)
                       AND (
-                        :termo IS NULL
-                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        CAST(:termo AS string) IS NULL
+                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
                       )
                     """,
             countQuery = """
@@ -69,10 +69,10 @@ public interface MembroOrganizacaoRepository extends JpaRepository<MembroOrganiz
                     WHERE m.organizacao.id = :organizacaoId
                       AND (:papel IS NULL OR m.papel = :papel)
                       AND (
-                        :termo IS NULL
-                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', :termo, '%'))
+                        CAST(:termo AS string) IS NULL
+                        OR LOWER(u.nome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                        OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                        OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
                       )
                     """
     )

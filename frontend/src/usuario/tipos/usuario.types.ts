@@ -1,4 +1,6 @@
-export type StatusUsuario = 'ATIVO' | 'INATIVO' | 'BLOQUEADO';
+export type StatusUsuario = 'ATIVO' | 'INATIVO' | 'EXCLUIDO';
+
+export type PapelGlobal = 'USUARIO' | 'OPERADOR' | 'AUDITOR' | 'SYSADMIN';
 
 export interface RegistrarUsuarioRequest {
   nome: string;
@@ -24,7 +26,14 @@ export interface PerfilUsuario {
   sobrenome: string;
   email: string;
   status: StatusUsuario;
-  admin: boolean;
+  papeisGlobais: PapelGlobal[];
   criadoEm: string;
   alteradoEm: string;
+}
+
+export interface UsuarioResumoResponse {
+  id: string;
+  nome: string;
+  sobrenome: string;
+  email: string;
 }

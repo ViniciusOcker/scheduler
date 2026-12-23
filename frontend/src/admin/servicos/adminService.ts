@@ -1,0 +1,96 @@
+import { httpClient } from '../../comum/api/httpClient';
+import type { PageResponse } from '../../comum/api/paginacao.types';
+import type {
+  AdminUsuarioResponse,
+  AplicarPunicaoRequest,
+  FiltrosAdminUsuarios,
+  PunicaoResponse,
+  RevogarPunicaoRequest,
+  TipoAlvoPunicao,
+  FiltrosAdminOrganizacoes,
+  AdminOrganizacaoResponse,
+  CheckSystemResponse
+} from '../tipos/admin.types';
+
+export const adminService = {
+  async listarUsuarios(
+    filtros: FiltrosAdminUsuarios = {}
+  ): Promise<PageResponse<AdminUsuarioResponse>> {
+    const params = new URLSearchParams();
+    if (filtros.termo?.trim()) params.append('termo', filtros.termo.trim());
+    if (filtros.status) params.append('status', filtros.status);
+    if (filtros.papel) params.append('papel', filtros.papel);
+    params.append('page', String(filtros.page ?? 0));
+    params.append('size', String(filtros.size ?? 20));
+    params.append('sort', filtros.sort ?? 'nome');
+
+    const { data } = await httpClient.get<PageResponse<AdminUsuarioResponse>>(
+      `/admin/usuarios?${params.toString()}`
+    );
+    return data;
+  },
+
+  async listarHistoricoPunicoes(
+    tipoAlvo: TipoAlvoPunicao,
+    alvoId: string
+  ): Promise<PunicaoResponse[]> {
+    const params = new URLSearchParams({ tipoAlvo, alvoId });
+    const { data } = await httpClient.get<PunicaoResponse[]>(
+      `/admin/punicoes?${params.toString()}`
+    );
+    return data;
+  },
+
+  async aplicarPunicao(
+    payload: AplicarPunicaoRequest
+  ): Promise<PunicaoResponse> {
+    const { data } = await httpClient.post<PunicaoResponse>(
+      '/admin/punicoes',
+      payload
+    );
+    return data;
+  },
+
+  async revogarPunicao(
+    punicaoId: string,
+    payload: RevogarPunicaoRequest
+  ): Promise<PunicaoResponse> {
+    const { data } = await httpClient.post<PunicaoResponse>(
+      `/admin/punicoes/${punicaoId}/revogar`,
+      payload
+    );
+    return data;
+  },
+
+  async listarOrganizacoes(
+    filtros: FiltrosAdminOrganizacoes = {}
+  ): Promise<PageResponse<AdminOrganizacaoResponse>> {
+    const params = new URLSearchParams();
+    if (filtros.nome?.trim()) params.append('nome', filtros.nome.trim());
+    if (filtros.status) params.append('status', filtros.status);
+    params.append('page', String(filtros.page ?? 0));
+    params.append('size', String(filtros.size ?? 20));
+    params.append('sort', filtros.sort ?? 'nome');
+
+    const { data } = await httpClient.get<PageResponse<AdminOrganizacaoResponse>>(
+      `/admin/organizacoes?${params.toString()}`
+    );
+    return data;
+  },
+
+  async restaurarOrganizacao(
+    organizacaoId: string
+  ): Promise<AdminOrganizacaoResponse> {
+    const { data } = await httpClient.post<AdminOrganizacaoResponse>(
+      `/admin/organizacoes/${organizacaoId}/restaurar`
+    );
+    return data;
+  },
+
+  async checkSystem(): Promise<CheckSystemResponse> {
+    const { data } = await httpClient.get<CheckSystemResponse>(
+      '/admin/sistema/check'
+    );
+    return data;
+  },
+};

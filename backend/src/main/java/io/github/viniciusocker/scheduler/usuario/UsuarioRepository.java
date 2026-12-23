@@ -44,10 +44,10 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
             WHERE (:status IS NULL OR u.status = :status)
               AND (:papel IS NULL OR p = :papel)
               AND (
-                :termo IS NULL
-                OR LOWER(u.nome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', :termo, '%'))
-                OR LOWER(u.email) LIKE LOWER(CONCAT('%', :termo, '%'))
+                CAST(:termo AS string) IS NULL
+                OR LOWER(u.nome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                OR LOWER(u.sobrenome) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
+                OR LOWER(u.email) LIKE LOWER(CONCAT('%', CAST(:termo AS string), '%'))
               )
             """)
     Page<Usuario> buscarComoAdmin(

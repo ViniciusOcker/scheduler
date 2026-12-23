@@ -41,6 +41,11 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/admin/organizacoes/*/restaurar").hasAnyRole("SYSADMIN", "OPERADOR");
+                    auth.requestMatchers("/admin/organizacoes/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
+                    auth.requestMatchers("/admin/usuarios/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
+                    auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
+                    auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");
                     auth.requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll();
                     if (swaggerEnabled) {
                         auth.requestMatchers(
@@ -49,9 +54,6 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll();
                     }
-                    auth.requestMatchers("/admin/organizacoes/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
-                    auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
-                    auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");
                     auth.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
