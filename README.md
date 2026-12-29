@@ -141,7 +141,7 @@ Outros comandos: `npm run build`, `npm run lint` e `npm test` (Vitest).
 
 ### 5. Testes e Cobertura
 
-Os testes automatizados do backend executam com o perfil **`test`** (H2 em memória `MODE=PostgreSQL`, `ddl-auto=create-drop`); o `maven-surefire-plugin` ativa `spring.profiles.active=test` automaticamente. Para executar os testes unitários, testes de integração e gerar o relatório de cobertura (JaCoCo):
+Os testes automatizados do backend executam com o perfil **`test`** (H2 em memória `MODE=PostgreSQL`; o Liquibase aplica o changelog baseline em um banco vazio e o Hibernate valida o schema com `ddl-auto=validate`); o `maven-surefire-plugin` ativa `spring.profiles.active=test` automaticamente. Para executar os testes unitários, testes de integração e gerar o relatório de cobertura (JaCoCo):
 
 ```bash
 cd backend
@@ -158,6 +158,37 @@ cd frontend
 npm test
 
 ```
+
+## Migrações de banco (Liquibase)
+
+O schema do banco é gerenciado **exclusivamente pelo Liquibase** — o Hibernate roda com `ddl-auto: validate` em todos os perfis (`dev`, `test`, `docker`) e apenas confirma o alinhamento entidade × schema na inicialização.
+
+* **Changelog mestre:** `backend/src/main/resources/db/changelog/db.changelog-master.yaml` (configurado em `spring.liquibase.change-log`).
+* **Baseline V1:** `backend/src/main/resources/db/changelog/v1_baseline.yaml` — um changeset por tabela (`usuarios`, `usuario_papeis_globais`, `organizacoes`, `membros_organizacao`, `convites_organizacao`, `auditoria_organizacao`, `punicoes`), com SQL explícito portável entre PostgreSQL 17 e H2 (`MODE=PostgreSQL`): `UUID`, `TIMESTAMP WITH TIME ZONE` (para `Instant`), `BOOLEAN` e constraints nomeadas (`pk_*`, `fk_*`, `uk_*`, `idx_*`).
+* **Regra do projeto (ADR 0005):** toda alteração em entidade/schema deve incluir um novo changeset em um novo arquivo de versão incluído pelo changelog mestre. Nunca reverter para `ddl-auto: update`/`create-drop`.
+* Os testes (`LiquibaseBaselineIntegrationTest` e a CLI em banco novo) aplicam o baseline do zero em H2 vazio e verificam tabelas, changesets registrados, FKs, unique, índices e tipos.
+
+### Bancos já populados (ex.: volume do `infra-stab`)
+
+Bancos criados antes do Liquibase (schema gerado por `ddl-auto: update`) não possuem a tabela `DATABASECHANGELOG`; ao subir a nova versão, o baseline tentaria recriar tabelas existentes e falharia. Duas saídas:
+
+1. **Resetar o volume (dev/staging descartável):**
+   ```bash
+   docker compose -f infra/infra-stab/docker-compose.yml down -v
+   docker compose -f infra/infra-stab/docker-compose.yml up -d --build
+   ```
+   O Liquibase cria o schema do zero na primeira subida (os dados são perdidos).
+
+2. **Baseline sem reset (`changelogSync`)** — marca o baseline como aplicado sem executar o DDL, preservando os dados:
+   ```bash
+   # a partir do JAR já empacotado (extraia BOOT-INF e execute a CLI do Liquibase)
+   java -cp "BOOT-INF/classes:BOOT-INF/lib/*" liquibase.cli.LiquibaseCli \
+     --url=jdbc:postgresql://localhost:5432/scheduler_db \
+     --username=postgres --password=postgres \
+     changelogSync \
+     --change-log=backend/src/main/resources/db/changelog/db.changelog-master.yaml
+   ```
+   Depois, a aplicação sobe normalmente: o Liquibase não tem pendências e o `validate` confirma o schema.
 
 ---
 
