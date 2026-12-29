@@ -21,7 +21,7 @@ describe('RegistroPage', () => {
       sobrenome: 'Ocker',
       email: 'vinicius@exemplo.com',
       status: 'ATIVO',
-      admin: false,
+      papeisGlobais: ['USUARIO'],
       criadoEm: '2026-12-04T12:00:00Z',
       alteradoEm: '2026-12-04T12:00:00Z',
     });

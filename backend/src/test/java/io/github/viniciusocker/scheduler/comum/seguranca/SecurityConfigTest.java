@@ -97,6 +97,37 @@ class SecurityConfigTest {
     }
 
     @Test
+    @DisplayName("Deve construir SecurityFilterChain liberando rotas do console H2 quando h2ConsoleEnabled for true")
+    void deveConstruirSecurityFilterChainComConsoleH2Habilitado() throws Exception {
+        ReflectionTestUtils.setField(securityConfig, "h2ConsoleEnabled", true);
+
+        ObjectPostProcessor<Object> noopPostProcessor = new ObjectPostProcessor<>() {
+            @Override
+            public <O> O postProcess(O object) {
+                return object;
+            }
+        };
+
+        var context = new StaticApplicationContext();
+        context.refresh();
+
+        var authBuilder = new AuthenticationManagerBuilder(noopPostProcessor);
+        var http = new HttpSecurity(
+                noopPostProcessor,
+                authBuilder,
+                Map.of(ApplicationContext.class, context)
+        );
+
+        SecurityFilterChain chain = securityConfig.securityFilterChain(http);
+
+        assertNotNull(chain);
+        boolean contemJwtFilter = chain.getFilters().stream()
+                .anyMatch(filtro -> filtro == jwtAuthFilter);
+
+        assertTrue(contemJwtFilter, "JwtAuthFilter deve estar registrado na cadeia de filtros");
+    }
+
+    @Test
     @DisplayName("Deve construir SecurityFilterChain liberando rotas do Swagger quando swaggerEnabled for true")
     void deveConstruirSecurityFilterChainComSwaggerHabilitado() throws Exception {
         ReflectionTestUtils.setField(securityConfig, "swaggerEnabled", true);

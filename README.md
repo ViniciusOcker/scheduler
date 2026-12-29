@@ -26,10 +26,10 @@ O projeto está organizado como um monorepo dividido entre servidor, interface w
 
 ```text
 scheduler/
-├── backend/    # API REST desenvolvida em Java 25 com Spring Boot, Spring Security, JPA e PostgreSQL
-├── frontend/   # Aplicação web cliente desenvolvida em React + TypeScript, Vite e SCSS
+├── backend/    # API REST em Java 25 com Spring Boot, Spring Security, JPA e H2 (dev/test) / PostgreSQL (docker)
+├── frontend/   # Aplicação web cliente em React + TypeScript, Vite, SCSS e Dockerfile multi-stage (Nginx)
 ├── docs/       # Arquitetura técnica e ADRs (docs/adr/)
-└── infra/      # Docker Compose para ambiente de desenvolvimento (back-dev/ e front-dev/)
+└── infra/      # Docker Compose para desenvolvimento local (back-dev/ e front-dev/) e stack completa (infra-stab/)
 
 ```
 
@@ -39,25 +39,9 @@ Documentação detalhada da arquitetura em [`docs/README.md`](./docs/README.md).
 
 ## Como Executar o Ambiente Local
 
-### 1. Banco de Dados (Desenvolvimento)
+### 1. Backend (API REST)
 
-Na raiz do repositório, suba o container do PostgreSQL utilizando o Docker Compose:
-
-```bash
-docker compose -f infra/back-dev/docker-compose.yml up -d
-
-```
-
-Para subir PostgreSQL + backend em container (perfil `docker`), use `infra/front-dev/docker-compose.yml`:
-
-```bash
-docker compose -f infra/front-dev/docker-compose.yml up -d
-
-```
-
-### 2. Backend (API REST)
-
-Acesse a pasta `backend/` e execute a aplicação com o perfil `dev` (ativo por padrão):
+Acesse a pasta `backend/` e execute a aplicação com o perfil `dev` (ativo por padrão). O perfil `dev` usa **H2 em memória** (`MODE=PostgreSQL`), portanto não exige banco externo:
 
 ```bash
 cd backend
@@ -65,14 +49,43 @@ cd backend
 
 ```
 
-Com o perfil `dev` ativo, a documentação da API fica disponível em:
+Com o perfil `dev` ativo, ficam disponíveis:
 
 * **Swagger UI:** `http://localhost:8080/swagger-ui.html`
 * **OpenAPI JSON:** `http://localhost:8080/v3/api-docs`
+* **H2 Console:** `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:mem:scheduler_dev`, usuário `sa`, senha vazia)
 
-*(Nos perfis `docker` e `test`, o Swagger é desabilitado por padrão.)*
+*(Nos perfis `docker` e `test`, Swagger e H2 Console ficam desabilitados por padrão.)*
 
-### 3. Frontend (SPA)
+### 2. Banco de Dados PostgreSQL (Opcional / Perfis Docker)
+
+Para usar PostgreSQL localmente, suba o container de desenvolvimento e execute o backend com o perfil `docker` (`SPRING_PROFILES_ACTIVE=docker`) e as variáveis `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`:
+
+```bash
+docker compose -f infra/back-dev/docker-compose.yml up -d
+```
+
+Para subir PostgreSQL + backend em container (perfil `docker`), use `infra/front-dev/docker-compose.yml`:
+
+```bash
+docker compose -f infra/front-dev/docker-compose.yml up -d
+```
+
+### 3. Stack Completa de Estabilidade (`infra/infra-stab`)
+
+A stack `infra/infra-stab/docker-compose.yml` sobe **db** (PostgreSQL), **back** (buildado de `backend/Dockerfile`, perfil `docker`) e **front** (buildado de `frontend/Dockerfile` com Nginx e fallback SPA). Variáveis opcionais estão em `infra/infra-stab/.env.example`:
+
+```bash
+cp infra/infra-stab/.env.example infra/infra-stab/.env   # opcional
+docker compose -f infra/infra-stab/docker-compose.yml up -d --build --force-recreate
+docker compose -f infra/infra-stab/docker-compose.yml ps
+```
+
+* **Frontend:** `http://localhost:3000` (porta configurável por `FRONT_PORT`)
+* **Backend:** `http://localhost:8080` (porta configurável por `BACK_PORT`)
+* **PostgreSQL:** `localhost:5432` (porta configurável por `DB_PORT`)
+
+### 4. Frontend (SPA)
 
 Acesse a pasta `frontend/`, configure `VITE_API_URL` (veja `.env.example`, padrão `http://localhost:8080`) e inicie o Vite:
 
@@ -85,13 +98,14 @@ npm run dev
 
 Outros comandos: `npm run build`, `npm run lint` e `npm test` (Vitest).
 
-### 4. Testes e Cobertura
+### 5. Testes e Cobertura
 
-Para executar os testes unitários, testes de integração e gerar o relatório de cobertura (JaCoCo):
+Os testes automatizados do backend executam com o perfil **`test`** (H2 em memória `MODE=PostgreSQL`, `ddl-auto=create-drop`); o `maven-surefire-plugin` ativa `spring.profiles.active=test` automaticamente. Para executar os testes unitários, testes de integração e gerar o relatório de cobertura (JaCoCo):
 
 ```bash
 cd backend
 ./mvnw test
+# Ou explicitamente: ./mvnw test -Dspring.profiles.active=test
 # Relatório HTML disponível em: backend/target/site/jacoco/index.html
 
 ```

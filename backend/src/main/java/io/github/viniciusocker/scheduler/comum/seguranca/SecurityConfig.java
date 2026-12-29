@@ -26,6 +26,8 @@ public class SecurityConfig {
     private final List<String> allowedOrigins;
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerEnabled;
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
 
     public SecurityConfig(
             JwtAuthFilter jwtAuthFilter,
@@ -36,6 +38,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        if (h2ConsoleEnabled) {
+            http.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()));
+        }
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -47,6 +52,9 @@ public class SecurityConfig {
                     auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
                     auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");
                     auth.requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll();
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console/**").permitAll();
+                    }
                     if (swaggerEnabled) {
                         auth.requestMatchers(
                                 "/swagger-ui.html",

@@ -1,6 +1,6 @@
 # Arquitetura do Backend
 
-API REST em Java 25 / Spring Boot 4.2.1 com Spring Security stateless, JPA/Hibernate, PostgreSQL (runtime) e H2 em memória nos testes. Build via Maven (`mvnw`), Lombok e JaCoCo.
+API REST em Java 25 / Spring Boot 4.2.1 com Spring Security stateless, JPA/Hibernate, H2 em memória nos perfis `dev` e `test` e PostgreSQL nos perfis `docker`/containerizado. Build via Maven (`mvnw`), Lombok e JaCoCo.
 
 ## Organização de pacotes
 
@@ -33,6 +33,7 @@ Ordem dos matchers (mais específico primeiro):
 |---------|--------|
 | `POST /auth/registrar`, `POST /auth/login` | `permitAll` |
 | `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | `permitAll` somente quando `springdoc.swagger-ui.enabled=true` (perfil `dev`) |
+| `/h2-console/**` | `permitAll` somente quando `spring.h2.console.enabled=true` (perfil `dev`) |
 | `/admin/organizacoes/*/restaurar` | `SYSADMIN` ou `OPERADOR` |
 | `/admin/organizacoes/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
 | `/admin/usuarios/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
@@ -95,9 +96,9 @@ Regras em `PunicaoService`: `LIMITACAO` exige `RestricaoFuncional` válida para 
 |--------|------|-----------|
 | `GET` | `/admin/sistema/check` | Status geral (`UP`/`DEGRADED`), timestamp, uptime em segundos, status/latência do banco e contagens de usuários/organizações por status |
 
-## Persistência (PostgreSQL)
+## Persistência (H2 em `dev`/`test`, PostgreSQL em `docker`)
 
-Esquema gerenciado por Hibernate (`ddl-auto: update` em `dev`/`docker`, `create-drop` em `test`). Tabelas mapeadas pelas entidades JPA:
+Esquema gerenciado por Hibernate (`ddl-auto: update` em `dev`/`docker`, `create-drop` em `test`). No perfil `dev` (padrão) a aplicação usa H2 em memória (`jdbc:h2:mem:scheduler_dev;MODE=PostgreSQL`) com console em `/h2-console`; no perfil `test` usa H2 em memória dedicado (`scheduler_test`) e o Maven Surefire ativa `spring.profiles.active=test` por padrão. O perfil `docker` (usado por `backend/Dockerfile`) conecta ao PostgreSQL via variáveis de ambiente. Tabelas mapeadas pelas entidades JPA:
 
 | Tabela | Colunas principais |
 |--------|--------------------|

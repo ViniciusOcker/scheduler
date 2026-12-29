@@ -19,6 +19,8 @@ frontend/
 │   ├── organizacao/        # tipos, organizacaoService, layout e páginas de organizações/convites
 │   └── admin/              # tipos, adminService, páginas e modais de administração global
 ├── .env.example            # VITE_API_URL=http://localhost:8080
+├── Dockerfile              # build multi-stage (Node/Vite + Nginx estático)
+├── nginx.conf              # fallback SPA para index.html
 └── vite.config.ts          # configuração do Vitest (jsdom, globals, clearMocks)
 ```
 
