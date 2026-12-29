@@ -68,6 +68,12 @@ export interface RevogarPunicaoRequest {
   motivoRevogacao: string;
 }
 
+export interface PerdoarPunicaoRequest {
+  motivoPerdao: string;
+}
+
+export type StatusPunicao = 'ATIVA' | 'PERDOADA' | 'REVOGADA';
+
 export interface PunicaoResponse {
   id: string;
   tipoAlvo: TipoAlvoPunicao;
@@ -78,9 +84,13 @@ export interface PunicaoResponse {
   aplicadoPorId: string;
   expiraEm: string | null;
   ativa: boolean;
+  status: StatusPunicao;
   revogadaEm: string | null;
   revogadaPorId: string | null;
   motivoRevogacao: string | null;
+  perdoadaEm: string | null;
+  perdoadaPorId: string | null;
+  motivoPerdao: string | null;
   criadoEm: string;
 }
 

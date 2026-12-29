@@ -1,15 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usuarioService } from '../../usuario/servicos/usuarioService';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { PunicaoUsuarioResponse } from '../../usuario/tipos/usuario.types';
 import { NotificacaoPunicoes } from './NotificacaoPunicoes';
-
-vi.mock('../../usuario/servicos/usuarioService', () => ({
-  usuarioService: {
-    buscarMinhasPunicoes: vi.fn(),
-  },
-}));
 
 function punicao(overrides: Partial<PunicaoUsuarioResponse> = {}): PunicaoUsuarioResponse {
   return {
@@ -22,59 +15,57 @@ function punicao(overrides: Partial<PunicaoUsuarioResponse> = {}): PunicaoUsuari
     aplicadoPorId: 'admin-1',
     expiraEm: '2027-01-01T12:00:00Z',
     ativa: true,
+    status: 'ATIVA',
     revogadaEm: null,
     revogadaPorId: null,
     motivoRevogacao: null,
+    perdoadaEm: null,
+    perdoadaPorId: null,
+    motivoPerdao: null,
     criadoEm: '2026-12-29T12:00:00Z',
     ...overrides,
   };
 }
 
-describe('NotificacaoPunicoes', () => {
+describe('NotificacaoPunicoes (banner de limitações ativas)', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // componente puro (props): sem mocks de servico
   });
 
-  it('renderiza punição ativa com tipo, restrição, motivo e expiração', async () => {
-    vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue([punicao()]);
+  it('renderiza limitação ativa com tipo, restrição, motivo e expiração', () => {
+    render(<NotificacaoPunicoes limitacoes={[punicao()]} />);
 
-    render(<NotificacaoPunicoes />);
-
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.getByText('Limitação')).toBeTruthy();
     expect(screen.getByText(/Criar organizações/)).toBeTruthy();
     expect(screen.getByText(/Uso inadequado de organizações/)).toBeTruthy();
     expect(screen.getByText(/Expira em:/)).toBeTruthy();
   });
 
-  it('não renderiza nada quando não há punições ativas', async () => {
-    vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue([
-      punicao({ ativa: false, tipo: 'ADVERTENCIA', restricao: null }),
-    ]);
+  it('não renderiza nada quando não há limitações ativas (ex.: só advertência)', () => {
+    const { container } = render(<NotificacaoPunicoes limitacoes={[]} />);
 
-    const { container } = render(<NotificacaoPunicoes />);
-
-    await waitFor(() => {
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-    });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('silencia erros da API e não bloqueia a navegação', async () => {
-    vi.mocked(usuarioService.buscarMinhasPunicoes).mockRejectedValue(new Error('offline'));
+  it('renderiza uma entrada por limitação ativa recebida', () => {
+    render(
+      <NotificacaoPunicoes
+        limitacoes={[
+          punicao({ id: 'l1', restricao: 'CRIAR_ORGANIZACAO' }),
+          punicao({ id: 'l2', restricao: 'ACEITAR_CONVITES', motivo: 'Outro motivo' }),
+        ]}
+      />
+    );
 
-    const { container } = render(<NotificacaoPunicoes />);
-
-    await waitFor(() => {
-      expect(container.querySelector('[role="alert"]')).toBeNull();
-    });
+    expect(screen.getAllByRole('alert').length).toBe(1);
+    expect(screen.getAllByText(/Motivo:/).length).toBe(2);
   });
 
-  it('permite dispensar o banner ativo', async () => {
-    vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue([punicao()]);
+  it('permite dispensar o banner', async () => {
+    render(<NotificacaoPunicoes limitacoes={[punicao()]} />);
 
-    render(<NotificacaoPunicoes />);
-
-    const fechar = await screen.findByRole('button', { name: 'Dispensar aviso de punições' });
+    const fechar = screen.getByRole('button', { name: 'Dispensar aviso de limitações' });
     await userEvent.setup().click(fechar);
 
     expect(screen.queryByRole('alert')).toBeNull();

@@ -10,7 +10,14 @@ import type {
 } from '../tipos/organizacao.types';
 
 export function OrganizacaoConvitesPage() {
-  const { organizacao } = useOutletContext<OrganizacaoOutletContext>();
+  const { organizacao, bloqueioAtivo, restricoesAtivas } =
+    useOutletContext<OrganizacaoOutletContext>();
+
+  // Enforcement: LIMITACAO/ENVIAR_CONVITES desabilita o envio de novos convites;
+  // BLOQUEIO_* coloca a organizacao em modo somente leitura (cancelar tambem).
+  const podeEnviarConvite =
+    !bloqueioAtivo && !restricoesAtivas.has('ENVIAR_CONVITES');
+
   const [convites, setConvites] = useState<ConviteResponse[]>([]);
   const [statusFiltro, setStatusFiltro] = useState<StatusConvite | ''>('');
   const [emailConvidado, setEmailConvidado] = useState('');
@@ -80,6 +87,14 @@ export function OrganizacaoConvitesPage() {
       {erro && <div className="alerta alerta-erro">{erro}</div>}
       {sucesso && <div className="alerta alerta-sucesso">{sucesso}</div>}
 
+      {!podeEnviarConvite && (
+        <p className="alerta alerta-aviso">
+          {bloqueioAtivo
+            ? 'Organização em modo somente leitura (bloqueio ativo): envio de convites desabilitado.'
+            : 'Envio de convites restrito por limitação ativa nesta organização.'}
+        </p>
+      )}
+
       <form
         onSubmit={handleConvidar}
         style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}
@@ -93,6 +108,8 @@ export function OrganizacaoConvitesPage() {
             placeholder="nome@exemplo.com"
             value={emailConvidado}
             onChange={(e) => setEmailConvidado(e.target.value)}
+            disabled={!podeEnviarConvite}
+            title={!podeEnviarConvite ? 'Ação desabilitada por punição ativa na organização' : undefined}
           />
         </div>
         <div className="campo" style={{ width: '170px', marginBottom: 0 }}>
@@ -101,6 +118,8 @@ export function OrganizacaoConvitesPage() {
             id="papel-convite"
             value={papel}
             onChange={(e) => setPapel(e.target.value as PapelOrganizacao)}
+            disabled={!podeEnviarConvite}
+            title={!podeEnviarConvite ? 'Ação desabilitada por punição ativa na organização' : undefined}
           >
             <option value="GERENCIA">Gerência</option>
             <option value="SECRETARIA">Secretaria</option>
@@ -111,7 +130,8 @@ export function OrganizacaoConvitesPage() {
           type="submit"
           className="btn-primario"
           style={{ width: 'auto', marginTop: 0, padding: '0.68rem 1.25rem' }}
-          disabled={enviando}
+          disabled={!podeEnviarConvite || enviando}
+          title={!podeEnviarConvite ? 'Ação desabilitada por punição ativa na organização' : undefined}
         >
           {enviando ? 'Enviando...' : 'Enviar Convite'}
         </button>
@@ -163,6 +183,8 @@ export function OrganizacaoConvitesPage() {
                   type="button"
                   className="btn-secundario"
                   onClick={() => handleCancelar(convite.id)}
+                  disabled={bloqueioAtivo}
+                  title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
                 >
                   Cancelar
                 </button>

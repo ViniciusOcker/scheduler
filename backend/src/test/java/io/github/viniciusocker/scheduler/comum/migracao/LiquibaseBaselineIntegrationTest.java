@@ -35,7 +35,8 @@ class LiquibaseBaselineIntegrationTest {
             "membros_organizacao",
             "convites_organizacao",
             "auditoria_organizacao",
-            "punicoes");
+            "punicoes",
+            "notificacoes");
 
     @Autowired
     private Environment environment;
@@ -68,12 +69,12 @@ class LiquibaseBaselineIntegrationTest {
     }
 
     @Test
-    @DisplayName("DATABASECHANGELOG deve registrar os 7 changesets do baseline V1")
+    @DisplayName("DATABASECHANGELOG deve registrar todos os changesets aplicados (V1 baseline + V2 perdao + V3 notificacoes)")
     void databaseChangelogDeveRegistrarChangesetsDoBaseline() {
         List<String> ids = jdbc.queryForList(
-                "SELECT id FROM databasechangelog WHERE id LIKE 'v1-%' ORDER BY orderexecuted", String.class);
+                "SELECT id FROM databasechangelog ORDER BY orderexecuted", String.class);
 
-        assertEquals(7, ids.size(), "Baseline V1 deve ter exatamente 7 changesets: " + ids);
+        assertEquals(9, ids.size(), "Espera-se o baseline V1 (7) + V2 perdao (1) + V3 notificacoes (1): " + ids);
         assertTrue(ids.contains("v1-0-0-create-usuarios"));
         assertTrue(ids.contains("v1-0-0-create-usuario-papeis-globais"));
         assertTrue(ids.contains("v1-0-0-create-organizacoes"));
@@ -81,18 +82,20 @@ class LiquibaseBaselineIntegrationTest {
         assertTrue(ids.contains("v1-0-0-create-convites-organizacao"));
         assertTrue(ids.contains("v1-0-0-create-auditoria-organizacao"));
         assertTrue(ids.contains("v1-0-0-create-punicoes"));
+        assertTrue(ids.contains("v2-0-0-alter-punicoes-add-perdao"));
+        assertTrue(ids.contains("v3-0-0-create-notificacoes"));
     }
 
     @Test
-    @DisplayName("Baseline deve conter as 7 FKs e a unique uk_membro_org_usuario")
+    @DisplayName("Schema deve conter as 8 FKs (incl. notificacoes->usuarios) e a unique uk_membro_org_usuario")
     void restricoesDevemEstarPresentes() {
         Integer foreignKeys = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY'",
                 Integer.class);
-        assertEquals(7, foreignKeys,
+        assertEquals(8, foreignKeys,
                 "FKs esperadas: papeis_globais->usuarios, organizacoes->usuarios, "
                         + "membros->organizacoes, membros->usuarios, convites->organizacoes, "
-                        + "convites->usuarios, auditoria->organizacoes");
+                        + "convites->usuarios, auditoria->organizacoes, notificacoes->usuarios");
 
         Integer unique = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.table_constraints "
@@ -125,6 +128,17 @@ class LiquibaseBaselineIntegrationTest {
         assertarColuna("auditoria_organizacao", "ator_usuario_id", "UUID", null, "YES");
         // BOOLEAN NOT NULL — Punicao.ativa (primitive boolean)
         assertarColuna("punicoes", "ativa", "BOOLEAN", null, "NO");
+        // V2 — perdao de punicao (campos opcionais)
+        assertarColuna("punicoes", "perdoada_em", "TIMESTAMP WITH TIME ZONE", null, "YES");
+        assertarColuna("punicoes", "perdoada_por_id", "UUID", null, "YES");
+        assertarColuna("punicoes", "motivo_perdao", "CHARACTER VARYING", 500, "YES");
+        // V3 — notificacoes
+        assertarColuna("notificacoes", "usuario_id", "UUID", null, "NO");
+        assertarColuna("notificacoes", "tipo", "CHARACTER VARYING", 30, "NO");
+        assertarColuna("notificacoes", "titulo", "CHARACTER VARYING", 150, "NO");
+        assertarColuna("notificacoes", "mensagem", "CHARACTER VARYING", 1000, "NO");
+        assertarColuna("notificacoes", "lida", "BOOLEAN", null, "NO");
+        assertarColuna("notificacoes", "lida_em", "TIMESTAMP WITH TIME ZONE", null, "YES");
     }
 
     private void assertarIndice(String tabela, String indice) {

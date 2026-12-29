@@ -5,6 +5,7 @@ import { AppLayout } from './comum/layout/AppLayout';
 import { LoginPage } from './usuario/paginas/LoginPage';
 import { RegistroPage } from './usuario/paginas/RegistroPage';
 import { PerfilPage } from './usuario/paginas/PerfilPage';
+import { MinhasPunicoesPage } from './usuario/paginas/MinhasPunicoesPage';
 import { MinhasOrganizacoesPage } from './organizacao/paginas/MinhasOrganizacoesPage';
 import { MeusConvitesPage } from './organizacao/paginas/MeusConvitesPage';
 import { OrganizacaoLayout } from './organizacao/layout/OrganizacaoLayout';
@@ -12,6 +13,7 @@ import { OrganizacaoAuditoriaPage } from './organizacao/paginas/OrganizacaoAudit
 import { OrganizacaoConvitesPage } from './organizacao/paginas/OrganizacaoConvitesPage';
 import { OrganizacaoMembrosPage } from './organizacao/paginas/OrganizacaoMembrosPage';
 import { OrganizacaoDetalhesPage } from './organizacao/paginas/OrganizacaoDetalhesPage';
+import { OrganizacaoPunicoesPage } from './organizacao/paginas/OrganizacaoPunicoesPage';
 import { AdminUsuariosPage } from './admin/paginas/AdminUsuariosPage'
 import { AdminPunicoesPage } from './admin/paginas/AdminPunicoesPage';
 import { AdminOrganizacoesPage } from './admin/paginas/AdminOrganizacoesPage';
@@ -29,6 +31,7 @@ export function App() {
           <Route element={<RotaPrivada />}>
             <Route element={<AppLayout />}>
               <Route path="/perfil" element={<PerfilPage />} />
+              <Route path="/punicoes" element={<MinhasPunicoesPage />} />
               <Route path="/organizacoes" element={<MinhasOrganizacoesPage />} />
               <Route path="/convites" element={<MeusConvitesPage />} />
               <Route path="/organizacoes/:organizacaoId" element={<OrganizacaoLayout />}>
@@ -36,6 +39,7 @@ export function App() {
                 <Route path="membros" element={<OrganizacaoMembrosPage />} />
                 <Route path="convites" element={<OrganizacaoConvitesPage />} />
                 <Route path="auditoria" element={<OrganizacaoAuditoriaPage />} />
+                <Route path="punicoes" element={<OrganizacaoPunicoesPage />} />
               </Route>
               <Route element={<RotaAdmin />}>
                 <Route path="/admin" element={<Navigate to="/admin/usuarios" replace />} />

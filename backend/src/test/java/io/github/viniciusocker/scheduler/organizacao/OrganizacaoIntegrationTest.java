@@ -1,6 +1,7 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoRepository;
 import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
 import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
@@ -44,6 +45,8 @@ class OrganizacaoIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private JwtService jwtService;
+    @Autowired
+    private NotificacaoRepository notificacaoRepository;
 
     private Usuario dono;
     private Usuario convidado;
@@ -54,6 +57,7 @@ class OrganizacaoIntegrationTest {
 
     @BeforeEach
     void setup() {
+        notificacaoRepository.deleteAll();
         auditoriaRepository.deleteAll();
         conviteRepository.deleteAll();
         membroRepository.deleteAll();

@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { extrairErroApi } from '../../comum/api/problemDetail';
+import type { HistoricoPunicoesResponse } from '../../usuario/tipos/usuario.types';
+import type { RestricaoFuncional } from '../../usuario/tipos/usuario.types';
+import { bloqueiosAtivos, restricoesAtivas } from '../../comum/utils/punicoes';
 import { organizacaoService } from '../servicos/organizacaoService';
+import { ModalPunicaoOrganizacao } from '../componentes/ModalPunicaoOrganizacao';
 import type { OrganizacaoDetalheResponse } from '../tipos/organizacao.types';
 
 export interface OrganizacaoOutletContext {
   organizacao: OrganizacaoDetalheResponse;
   recarregar: () => Promise<void>;
+  /** Bloqueio (BLOQUEIO_TEMPORARIO/PERMANENTE) ativo: organizacao em modo somente leitura. */
+  bloqueioAtivo: boolean;
+  /** Restricoes funcionais ativas (LIMITACAO): acoes correspondentes desabilitadas. */
+  restricoesAtivas: Set<RestricaoFuncional>;
 }
 
 export function OrganizacaoLayout() {
@@ -16,6 +24,8 @@ export function OrganizacaoLayout() {
   const [carregando, setCarregando] = useState(true);
   const [saindo, setSaindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [punicoes, setPunicoes] = useState<HistoricoPunicoesResponse | null>(null);
+  const [modalPunicaoVisivel, setModalPunicaoVisivel] = useState(true);
 
   const carregar = useCallback(async () => {
     if (!organizacaoId) return;
@@ -31,9 +41,27 @@ export function OrganizacaoLayout() {
     }
   }, [organizacaoId]);
 
+  // Punicoes da organizacao: falha (ex.: membro sem permissao de leitura) nao
+  // bloqueia o layout — o enforcement de acoes se aplica a dono/gerencia.
+  const carregarPunicoes = useCallback(async () => {
+    if (!organizacaoId) return;
+    try {
+      const dados = await organizacaoService.buscarPunicoesOrganizacao(organizacaoId);
+      setPunicoes(dados);
+    } catch {
+      setPunicoes(null);
+    }
+  }, [organizacaoId]);
+
   useEffect(() => {
     carregar();
-  }, [carregar]);
+    carregarPunicoes();
+  }, [carregar, carregarPunicoes]);
+
+  const punicoesAtivas = (punicoes?.punicoes ?? []).filter((punicao) => punicao.ativa);
+  const bloqueios = bloqueiosAtivos(punicoesAtivas);
+  const restricoes = restricoesAtivas(punicoesAtivas);
+  const bloqueioAtivo = bloqueios.length > 0;
 
   async function handleSair() {
     if (!organizacao) return;
@@ -66,8 +94,23 @@ export function OrganizacaoLayout() {
     );
   }
 
+  const deveExibirModalPunicao =
+    modalPunicaoVisivel && (bloqueios.length > 0 || punicoesAtivas.some((p) => p.tipo === 'LIMITACAO'));
+
   return (
     <div className="org-layout">
+      {deveExibirModalPunicao && (
+        <ModalPunicaoOrganizacao
+          punicoes={punicoesAtivas.filter(
+            (punicao) =>
+              punicao.tipo === 'LIMITACAO' ||
+              punicao.tipo === 'BLOQUEIO_TEMPORARIO' ||
+              punicao.tipo === 'BLOQUEIO_PERMANENTE'
+          )}
+          onFechar={() => setModalPunicaoVisivel(false)}
+        />
+      )}
+
       <div className="org-header card" style={{ maxWidth: '100%', marginBottom: '1rem', padding: '1.25rem 1.5rem' }}>
         <div className="topo-perfil" style={{ marginBottom: '0.75rem' }}>
           <div>
@@ -78,13 +121,19 @@ export function OrganizacaoLayout() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            {bloqueioAtivo && (
+              <span className="badge-status badge-organizacao-bloqueada" title="Organização em modo somente leitura por punição ativa">
+                Somente leitura
+              </span>
+            )}
             <span className="badge-status">{organizacao.status}</span>
             {!organizacao.ehDono && (
               <button
                 type="button"
                 className="btn-secundario"
                 onClick={handleSair}
-                disabled={saindo}
+                disabled={saindo || bloqueioAtivo}
+                title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
               >
                 {saindo ? 'Saindo...' : 'Sair da organização'}
               </button>
@@ -105,10 +154,18 @@ export function OrganizacaoLayout() {
           <NavLink to={`/organizacoes/${organizacao.id}/auditoria`} className={({ isActive }) => isActive ? 'org-tab active' : 'org-tab'}>
             Auditoria
           </NavLink>
+          <NavLink to={`/organizacoes/${organizacao.id}/punicoes`} className={({ isActive }) => isActive ? 'org-tab active' : 'org-tab'}>
+            Punições
+          </NavLink>
         </nav>
       </div>
 
-      <Outlet context={{ organizacao, recarregar: carregar } satisfies OrganizacaoOutletContext} />
+      <Outlet context={{
+        organizacao,
+        recarregar: carregar,
+        bloqueioAtivo,
+        restricoesAtivas: restricoes,
+      } satisfies OrganizacaoOutletContext} />
     </div>
   );
 }

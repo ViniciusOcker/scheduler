@@ -4,6 +4,7 @@ import type {
   AdminUsuarioResponse,
   AplicarPunicaoRequest,
   FiltrosAdminUsuarios,
+  PerdoarPunicaoRequest,
   PunicaoResponse,
   RevogarPunicaoRequest,
   TipoAlvoPunicao,
@@ -57,6 +58,17 @@ export const adminService = {
   ): Promise<PunicaoResponse> {
     const { data } = await httpClient.post<PunicaoResponse>(
       `/admin/punicoes/${punicaoId}/revogar`,
+      payload
+    );
+    return data;
+  },
+
+  async perdoarPunicao(
+    punicaoId: string,
+    payload: PerdoarPunicaoRequest
+  ): Promise<PunicaoResponse> {
+    const { data } = await httpClient.post<PunicaoResponse>(
+      `/admin/punicoes/${punicaoId}/perdoar`,
       payload
     );
     return data;

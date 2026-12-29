@@ -9,7 +9,7 @@ import type {
 } from '../tipos/organizacao.types';
 
 export function OrganizacaoMembrosPage() {
-  const { organizacao, recarregar: recarregarOrganizacao } =
+  const { organizacao, recarregar: recarregarOrganizacao, bloqueioAtivo } =
     useOutletContext<OrganizacaoOutletContext>();
   const [membros, setMembros] = useState<MembroOrganizacaoResponse[]>([]);
   const [termo, setTermo] = useState('');
@@ -103,6 +103,13 @@ export function OrganizacaoMembrosPage() {
 
       {erro && <div className="alerta alerta-erro">{erro}</div>}
       {sucesso && <div className="alerta alerta-sucesso">{sucesso}</div>}
+
+      {bloqueioAtivo && (
+        <p className="alerta alerta-aviso">
+          Organização em modo somente leitura (bloqueio ativo): gestão de membros
+          desabilitada.
+        </p>
+      )}
 
       {alvoTransferencia && (
         <form
@@ -211,7 +218,8 @@ export function OrganizacaoMembrosPage() {
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 <select
                   value={membro.papel}
-                  disabled={!podeGerenciar || membro.ehDono}
+                  disabled={!podeGerenciar || membro.ehDono || bloqueioAtivo}
+                  title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
                   onChange={(e) =>
                     handleAlterarPapel(membro.usuarioId, e.target.value as PapelOrganizacao)
                   }
@@ -230,6 +238,8 @@ export function OrganizacaoMembrosPage() {
                       setAlvoTransferencia(membro);
                       setSenhaTransferencia('');
                     }}
+                    disabled={bloqueioAtivo}
+                    title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
                   >
                     Transferir posse
                   </button>
@@ -240,6 +250,8 @@ export function OrganizacaoMembrosPage() {
                     type="button"
                     className="btn-secundario"
                     onClick={() => handleRemover(membro.usuarioId)}
+                    disabled={bloqueioAtivo}
+                    title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
                   >
                     Remover
                   </button>

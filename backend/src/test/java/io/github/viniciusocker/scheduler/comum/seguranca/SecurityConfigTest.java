@@ -30,11 +30,14 @@ class SecurityConfigTest {
     @Mock
     private JwtAuthFilter jwtAuthFilter;
 
+    @Mock
+    private FiltroBloqueioPunicoesFilter filtroBloqueioPunicoesFilter;
+
     private SecurityConfig securityConfig;
 
     @BeforeEach
     void setUp() {
-        securityConfig = new SecurityConfig(jwtAuthFilter, List.of("http://localhost:5173"));
+        securityConfig = new SecurityConfig(jwtAuthFilter, filtroBloqueioPunicoesFilter, List.of("http://localhost:5173"));
     }
 
     @Test

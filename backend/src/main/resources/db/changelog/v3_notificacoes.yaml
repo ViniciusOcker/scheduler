@@ -1,0 +1,26 @@
+# V3 — Sistema generico de notificacoes.
+#
+# Tabela notificacoes: avisos enviados a usuarios (punicoes/perdao diretas ao
+# usuario ou ao dono/gerencia da organizacao punida; futuramente convites e sistema).
+databaseChangeLog:
+  - changeSet:
+      id: v3-0-0-create-notificacoes
+      author: viniciusocker
+      comment: "Sistema generico de notificacoes (notificacoes + FK usuarios + indice de listagem)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE notificacoes (
+                id UUID NOT NULL,
+                usuario_id UUID NOT NULL,
+                tipo VARCHAR(30) NOT NULL,
+                titulo VARCHAR(150) NOT NULL,
+                mensagem VARCHAR(1000) NOT NULL,
+                referencia_id UUID,
+                lida BOOLEAN NOT NULL,
+                lida_em TIMESTAMP WITH TIME ZONE,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_notificacoes PRIMARY KEY (id),
+                CONSTRAINT fk_notificacoes_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+              );
+              CREATE INDEX idx_notificacao_usuario ON notificacoes (usuario_id, criado_em);

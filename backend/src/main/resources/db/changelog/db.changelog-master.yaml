@@ -9,3 +9,7 @@
 databaseChangeLog:
   - include:
       file: db/changelog/v1_baseline.yaml
+  - include:
+      file: db/changelog/v2_punicoes_perdao.yaml
+  - include:
+      file: db/changelog/v3_notificacoes.yaml

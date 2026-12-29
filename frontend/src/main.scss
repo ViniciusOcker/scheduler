@@ -408,6 +408,12 @@ body {
     border: 1px solid var(--cor-sucesso-borda);
     color: var(--cor-sucesso-texto);
   }
+
+  &-aviso {
+    background: var(--cor-aviso-bg);
+    border: 1px solid var(--cor-aviso-borda);
+    color: var(--cor-aviso-texto);
+  }
 }
 
 .btn-primario {
@@ -641,4 +647,430 @@ body {
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--cor-texto);
+}
+// ==========================================
+// Punições: strikes, historico, bloqueio de conta,
+// sino de notificacoes e modal de punicao da organizacao
+// ==========================================
+
+.app-header-acoes {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+// --- Contador de strikes + historico de punicoes ---
+
+.historico-punicoes {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.historico-punicoes-strikes {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--cor-aviso-borda);
+  border-radius: var(--raio-md);
+  background: var(--cor-aviso-bg);
+  color: var(--cor-aviso-texto);
+}
+
+.historico-punicoes-strikes-valor {
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.historico-punicoes-strikes-rotulo {
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.historico-punicoes-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.historico-punicoes-item {
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-md);
+  background: var(--cor-superficie-elevada);
+  padding: 1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.historico-punicoes-item-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.historico-punicoes-motivo {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--cor-texto);
+}
+
+.historico-punicoes-datas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+  color: var(--cor-texto-suave);
+}
+
+.historico-punicoes-obs {
+  font-size: 0.8rem;
+  color: var(--cor-texto-secundario);
+}
+
+.badge-punicao-ativa {
+  background: var(--cor-aviso-bg);
+  color: var(--cor-aviso-texto);
+  border: 1px solid var(--cor-aviso-borda);
+}
+
+.badge-punicao-perdoada {
+  background: var(--cor-sucesso-bg);
+  color: var(--cor-sucesso-texto);
+  border: 1px solid var(--cor-sucesso-borda);
+}
+
+.badge-punicao-revogada {
+  background: var(--cor-superficie-hover);
+  color: var(--cor-texto-suave);
+  border: 1px solid var(--cor-borda);
+}
+
+.badge-organizacao-bloqueada {
+  background: var(--cor-erro-bg);
+  color: var(--cor-erro-texto);
+  border: 1px solid var(--cor-erro-borda);
+}
+
+// --- Tela exclusiva de conta bloqueada ---
+
+.conta-bloqueada {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--cor-superficie-hover);
+}
+
+.conta-bloqueada-conteudo {
+  width: 100%;
+  max-width: 480px;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  text-align: center;
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-lg);
+  box-shadow: var(--sombra-card);
+  padding: 2.25rem 2rem;
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    color: var(--cor-erro-texto);
+  }
+}
+
+.conta-bloqueada-icone {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.conta-bloqueada-tipo {
+  margin: 0;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.82rem;
+  color: var(--cor-erro-texto);
+  background: var(--cor-erro-bg);
+  border: 1px solid var(--cor-erro-borda);
+  border-radius: var(--raio-pill);
+  padding: 0.3rem 0.9rem;
+}
+
+.conta-bloqueada-detalhes {
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  width: 100%;
+
+  dt {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cor-texto-suave);
+    margin-top: 0.5rem;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--cor-texto);
+  }
+}
+
+.conta-bloqueada-aviso {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--cor-texto-secundario);
+}
+
+.conta-bloqueada-conteudo .btn-primario {
+  width: auto;
+  padding: 0.6rem 2rem;
+  margin-top: 0.75rem;
+}
+
+// --- Sino de notificacoes ---
+
+.sino-notificacoes {
+  position: relative;
+}
+
+.sino-notificacoes-botao {
+  position: relative;
+  border: 1px solid var(--cor-borda);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  border-radius: var(--raio-pill);
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: var(--cor-superficie-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--sombra-foco);
+  }
+}
+
+.sino-notificacoes-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--raio-pill);
+  background: var(--cor-erro);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.sino-notificacoes-painel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: min(380px, calc(100vw - 2rem));
+  max-height: 420px;
+  overflow-y: auto;
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-md);
+  box-shadow: var(--sombra-card);
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.sino-notificacoes-cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--cor-borda);
+
+  strong {
+    font-size: 0.92rem;
+  }
+}
+
+.sino-notificacoes-marcar-todas {
+  border: 0;
+  background: transparent;
+  color: var(--cor-primaria-texto);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.2rem;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--sombra-foco);
+    border-radius: var(--raio-sm);
+  }
+}
+
+.sino-notificacoes-vazio {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--cor-texto-suave);
+  padding: 0.5rem 0;
+}
+
+.sino-notificacoes-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sino-notificacao-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-sm);
+  background: var(--cor-superficie-elevada);
+}
+
+.sino-notificacao-lida {
+  opacity: 0.62;
+}
+
+.sino-notificacao-conteudo {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+
+  strong {
+    font-size: 0.85rem;
+    color: var(--cor-texto);
+  }
+
+  span {
+    font-size: 0.8rem;
+    color: var(--cor-texto-secundario);
+    overflow-wrap: anywhere;
+  }
+
+  time {
+    font-size: 0.72rem;
+    color: var(--cor-texto-suave);
+  }
+}
+
+.sino-notificacao-ja-li {
+  flex-shrink: 0;
+  border: 1px solid var(--cor-borda);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  border-radius: var(--raio-sm);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--cor-superficie-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--sombra-foco);
+  }
+}
+
+// --- Modal de punicao ativa da organizacao ---
+
+.modal-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.modal-punicao-organizacao {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82vh;
+  overflow-y: auto;
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-lg);
+  padding: 1.5rem;
+  box-shadow: var(--sombra-card);
+  display: grid;
+  gap: 0.85rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+  }
+}
+
+.modal-punicao-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.modal-punicao-item {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--cor-erro-borda);
+  border-radius: var(--raio-md);
+  background: var(--cor-erro-bg);
+  color: var(--cor-erro-texto);
+  font-size: 0.85rem;
+
+  strong {
+    font-size: 0.9rem;
+  }
+}
+
+.modal-punicao-organizacao .btn-secundario {
+  justify-self: end;
+  width: auto;
+  padding: 0.55rem 1.5rem;
 }

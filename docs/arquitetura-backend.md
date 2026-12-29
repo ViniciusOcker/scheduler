@@ -8,10 +8,11 @@ Pacotes organizados por domínio (*package by feature* — ver ADR 0001), sob `i
 
 | Pacote | Conteúdo |
 |--------|----------|
-| `comum` | Infraestrutura transversal: `config/OpenApiConfig` (Swagger apenas no perfil `dev`), `excecao/GlobalExceptionHandler` + `NegocioException` (RFC 7807 / `ProblemDetail`), `seguranca/JwtService`, `JwtAuthFilter` e `SecurityConfig`, `cli/CliAdmin` (interpretador das opções de linha de comando e guia de uso) e `cli/CliAdminExecutor` (execução idempotente de promoção/revogação de `SYSADMIN`). |
+| `comum` | Infraestrutura transversal: `config/OpenApiConfig` (Swagger apenas no perfil `dev`), `excecao/GlobalExceptionHandler` + `NegocioException` (RFC 7807 / `ProblemDetail`), `seguranca/JwtService`, `JwtAuthFilter`, `SecurityConfig` e `FiltroBloqueioPunicoesFilter` (enforcement de bloqueios de usuário/organização), `cli/CliAdmin` (interpretador das opções de linha de comando e guia de uso) e `cli/CliAdminExecutor` (execução idempotente de promoção/revogação de `SYSADMIN`). |
 | `usuario` | `Usuario`, `UsuarioRepository`, `UsuarioService`, `AuthController` (`/auth`), `UsuarioController` (`/usuarios`), `AdminUsuarioController` (`/admin/usuarios`), `UsuarioCicloVidaScheduler`, enums `PapelGlobal` e `StatusUsuario`, DTOs (`dto/AuthDtos`) e exceções próprias. |
 | `organizacao` | `Organizacao`, `MembroOrganizacao`, `ConviteOrganizacao`, `AuditoriaOrganizacao` e repositórios; `OrganizacaoService`; controllers `OrganizacaoController` (`/organizacoes`), `ConviteController` (`/convites`) e `AdminOrganizacaoController` (`/admin/organizacoes`); `OrganizacaoCicloVidaScheduler`; eventos `evento/OrganizacaoEvento` + `AuditoriaOrganizacaoListener` (persistem auditoria de forma imutável); DTOs (`dto/OrganizacaoDtos`), enums `PapelOrganizacao`, `StatusOrganizacao`, `StatusConvite`, `TipoAcaoAuditoria` e exceções. |
-| `punicao` | `Punicao`, `PunicaoRepository`, `PunicaoService`, `AdminPunicaoController` (`/admin/punicoes`), enums `TipoAlvoPunicao`, `TipoPunicao`, `RestricaoFuncional`, DTOs e exceções. |
+| `punicao` | `Punicao`, `PunicaoRepository`, `PunicaoService`, `AdminPunicaoController` (`/admin/punicoes`), enums `TipoAlvoPunicao`, `TipoPunicao`, `RestricaoFuncional`, `StatusPunicao` (`ATIVA`/`PERDOADA`/`REVOGADA`), DTOs e exceções. |
+| `notificacao` | `Notificacao`, `NotificacaoRepository`, `NotificacaoService`, `NotificacaoController` (`/usuarios/me/notificacoes`), enum `TipoNotificacao`, DTOs (`dto/NotificacaoDtos`) e `excecao/NotificacaoNaoEncontradaException`. Emissão automática a partir de `PunicaoService` (aplicação/perdão). |
 | `sistema` | `AdminSistemaController` (`/admin/sistema`), `CheckSystemService` (saúde da API/banco, uptime e estatísticas globais) e DTOs (`dto/SistemaDtos`). |
 
 Nomes de domínio em português sem acento; sufixos técnicos em inglês (ver ADR 0002).
@@ -50,7 +51,17 @@ Além do filtro central do `SecurityConfig`, os serviços mantêm regras de dom�
 
 ## Autorização centralizada e verificações redundantes
 
-Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` primeiro, depois `/admin/organizacoes/**`, `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**`.
+Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` primeiro, depois `/admin/organizacoes/**`, `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**` (o wildcard de `/admin/punicoes/**` cobre também `POST /admin/punicoes/{id}/perdoar`).
+
+### Enforcement de punições ativas (`FiltroBloqueioPunicoesFilter`)
+
+Registrado na cadeia de segurança imediatamente após o `JwtAuthFilter` (com o `SecurityContext` já preenchido), aplica de forma central as regras de bloqueio:
+
+* **Usuário com `BLOQUEIO_TEMPORARIO`/`BLOQUEIO_PERMANENTE` vigente** (`ativa=true` e dentro do prazo): permite apenas `GET /usuarios/me` e `GET /usuarios/me/punicoes` (login/registro são `permitAll` e nem chegam ao filtro). Demais endpoints autenticados recebem `403` com `ProblemDetail` `urn:scheduler:erro:conta-bloqueada` (inclui `tipoBloqueio`, `motivo` e `expiraEm`).
+* **Organização com bloqueio vigente:** todas as mutações (`POST`/`PUT`/`PATCH`/`DELETE`) em `/organizacoes/{organizacaoId}/**` recebem `403` (`urn:scheduler:erro:organizacao-bloqueada`) — modo somente leitura; `GET` seguem liberados. O filtro expõe o hook `aoDetectarBloqueioOrganizacao` com `TODO` para cancelar agendamentos futuros e desabilitar novos agendamentos quando o módulo de Agendamentos existir.
+* **`LIMITACAO` não passa pelo filtro:** restrições funcionais continuam no domínio (`PunicaoService.validarRestricao` nos endpoints mapeados), pois dependem da ação e não do caminho.
+
+O filtro ignora requisições não autenticadas e caminhos fora do padrão (UUID inválido segue para o MVC resolver). A vigencia usa `Punicao.estaVigente` (bloqueio temporário expirado não bloqueia).
 
 ## CLI administrativa (`SchedulerApplication.main`)
 
@@ -71,7 +82,7 @@ A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue u
 | `POST` | `/auth/login` | Autentica e retorna token JWT |
 | `GET` | `/usuarios/me` | Perfil do usuário autenticado |
 | `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
-| `GET` | `/usuarios/me/punicoes` | Lista as punições ativas e históricas do usuário autenticado, todas escopadas pelo próprio `Usuario` principal; inclui tipo, restrição, motivo, `ativa`, `criadoEm` e `expiraEm` |
+| `GET` | `/usuarios/me/punicoes` | `HistoricoPunicoesResponse`: contagem de `strikes` + punições ativas/históricas do usuário autenticado (tipo, restrição, motivo, `ativa`, `status` `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação), escopadas pelo próprio `Usuario` principal |
 | `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |
 
 ### Organizações, membros e convites
@@ -101,10 +112,22 @@ A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue u
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | `POST` | `/admin/punicoes` | Aplica punição (`ADVERTENCIA`, `LIMITACAO`, `BLOQUEIO_TEMPORARIO`, `BLOQUEIO_PERMANENTE`) a `USUARIO` ou `ORGANIZACAO` |
-| `POST` | `/admin/punicoes/{id}/revogar` | Revoga punição ativa com motivo |
+| `POST` | `/admin/punicoes/{id}/revogar` | Revoga punição ativa com motivo (invalida a punição; **não** conta mais como strike). `ADVERTENCIA` não pode ser revogada (422) |
+| `POST` | `/admin/punicoes/{id}/perdoar` | Perdoa punição ativa com `motivoPerdao` (encerra o efeito ativo **sem** apagar a punição como erro; **continua** contando como strike). `ADVERTENCIA` não pode ser perdoada (422) |
 | `GET` | `/admin/punicoes?tipoAlvo=...&alvoId=...` | Histórico de punições do alvo |
+| `GET` | `/usuarios/me/punicoes` | Histórico do usuário autenticado + `strikes` (`HistoricoPunicoesResponse`) |
+| `GET` | `/organizacoes/{organizacaoId}/punicoes` | Histórico da organização + `strikes`; acesso: dono/gerência ou administradores globais (`SYSADMIN`/`OPERADOR`/`AUDITOR`), mesma regra da auditoria |
 
-Regras em `PunicaoService`: `LIMITACAO` exige `RestricaoFuncional` válida para o alvo e expiração futura; `BLOQUEIO_TEMPORARIO` exige expiração futura e é promovido a `BLOQUEIO_PERMANENTE` no 3º strike (contando bloqueios temporários e permanentes); `ADVERTENCIA`/`BLOQUEIO_PERMANENTE` não aceitam expiração. `validarPermissaoEscrita` e `validarRestricao` são chamadas por `OrganizacaoService` para bloquear criação de organização, aceite de convites, envio de convites e edição de dados da organização. Restrições de usuário: `CRIAR_ORGANIZACAO`, `ACEITAR_CONVITES`; de organização: `ENVIAR_CONVITES`, `EDITAR_DADOS_ORGANIZACAO`, `CRIAR_NOVOS_AGENDAMENTOS`.
+Regras em `PunicaoService`: `LIMITACAO` exige `RestricaoFuncional` válida para o alvo e expiração futura; `BLOQUEIO_TEMPORARIO` exige expiração futura e é promovido a `BLOQUEIO_PERMANENTE` no 3º strike (contando bloqueios temporários e permanentes); `ADVERTENCIA`/`BLOQUEIO_PERMANENTE` não aceitam expiração. **Strikes** (`TIPOS_STRIKE`): contam exclusivamente `LIMITACAO`, `BLOQUEIO_TEMPORARIO` e `BLOQUEIO_PERMANENTE` **não revogadas** (`revogadaEm IS NULL`) — advertências nunca contam, perdoadas continuam contando (`Punicao.contaComoStrike`). **Cascata:** `BLOQUEIO_PERMANENTE` aplicado a `USUARIO` aplica `BLOQUEIO_PERMANENTE` a todas as organizações não excluídas cujo `dono` seja o usuário, com motivo referenciando o bloqueio do dono (notificando dono/gerência). `validarPermissaoEscrita` e `validarRestricao` são chamadas por `OrganizacaoService` para bloquear criação de organização, aceite de convites, envio de convites e edição de dados da organização. Restrições de usuário: `CRIAR_ORGANIZACAO`, `ACEITAR_CONVITES`; de organização: `ENVIAR_CONVITES`, `EDITAR_DADOS_ORGANIZACAO`, `CRIAR_NOVOS_AGENDAMENTOS` (esta última reservada ao futuro módulo de Agendamentos).
+
+### Notificações
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/usuarios/me/notificacoes` | Notificações recentes do usuário autenticado + contagem `naoLidas` |
+| `PATCH` | `/usuarios/me/notificacoes/{id}/ler` | Marca uma notificação como lida (`404` se não pertencer ao usuário) |
+| `PATCH` | `/usuarios/me/notificacoes/ler-todas` | Marca todas as não lidas como lidas |
+
+Emissão automática (`PunicaoService` → `NotificacaoService`): punição/perdão em **usuário** notificam o próprio usuário (`ADVERTENCIA`, `PUNICAO_LIMITACAO`, `PUNICAO_BLOQUEIO`, `PUNICAO_PERDOADA` conforme o caso); punição/perdão em **organização** notificam o **dono** e todos os membros **`GERENCIA`** (`PUNICAO_ORGANIZACAO`/`PUNICAO_PERDOADA`, sem duplicar o dono que seja GERENCIA). Revogação não emite notificação. `CONVITE_RECEBIDO` e `SISTEMA` ficam reservados para futuros emissores. Tabela `notificacoes` (Liquibase V3) com FK para `usuarios` e índice `(usuario_id, criado_em)`.
 
 ### Sistema
 | Método | Rota | Descrição |
@@ -113,7 +136,7 @@ Regras em `PunicaoService`: `LIMITACAO` exige `RestricaoFuncional` válida para 
 
 ## Persistência (H2 em `dev`/`test`, PostgreSQL em `docker`)
 
-O schema é gerenciado **exclusivamente pelo Liquibase** (`spring-boot-starter-liquibase`): o changelog mestre fica em `src/main/resources/db/changelog/db.changelog-master.yaml` (configurado via `spring.liquibase.change-log` em `application.yaml`) e o baseline V1 em `db/changelog/v1_baseline.yaml` — um changeset por tabela, com SQL explícito portável entre PostgreSQL 17 e H2 (`MODE=PostgreSQL`): `UUID`, `TIMESTAMP WITH TIME ZONE` (para `Instant`), `BOOLEAN`, constraints nomeadas (`pk_*`, `fk_*`, `uk_*`) e índices (`idx_*`). O Hibernate roda com **`ddl-auto: validate` em todos os perfis** — ele apenas confirma o alinhamento entidade × schema a cada inicialização e nunca cria/altera tabelas. **Regra do projeto (ADR 0005): toda alteração de entidade/schema exige um novo changeset; nunca reverter para `ddl-auto: update`/`create-drop`.** Bancos já populados (ex.: volume do `infra-stab` criado antes do Liquibase) são absorvidos via `changelogSync`/reset de volume — ver `docs/infraestrutura.md`.
+O schema é gerenciado **exclusivamente pelo Liquibase** (`spring-boot-starter-liquibase`): o changelog mestre fica em `src/main/resources/db/changelog/db.changelog-master.yaml` (configurado via `spring.liquibase.change-log` em `application.yaml`) e o baseline V1 em `db/changelog/v1_baseline.yaml` — um changeset por tabela, com SQL explícito portável entre PostgreSQL 17 e H2 (`MODE=PostgreSQL`): `UUID`, `TIMESTAMP WITH TIME ZONE` (para `Instant`), `BOOLEAN`, constraints nomeadas (`pk_*`, `fk_*`, `uk_*`) e índices (`idx_*`). Versões posteriores: **V2** (`v2_punicoes_perdao.yaml` — colunas `perdoada_em`, `perdoada_por_id` e `motivo_perdao` em `punicoes`) e **V3** (`v3_notificacoes.yaml` — tabela `notificacoes` + FK `usuarios` + índice `idx_notificacao_usuario`). O Hibernate roda com **`ddl-auto: validate` em todos os perfis** — ele apenas confirma o alinhamento entidade × schema a cada inicialização e nunca cria/altera tabelas. **Regra do projeto (ADR 0005): toda alteração de entidade/schema exige um novo changeset; nunca reverter para `ddl-auto: update`/`create-drop`.** Bancos já populados (ex.: volume do `infra-stab` criado antes do Liquibase) são absorvidos via `changelogSync`/reset de volume — ver `docs/infraestrutura.md`.
 
 No perfil `dev` (padrão) a aplicação usa H2 em memória (`jdbc:h2:mem:scheduler_dev;MODE=PostgreSQL`) com console em `/h2-console`; no perfil `test` usa H2 em memória dedicado (`scheduler_test`) e o Maven Surefire ativa `spring.profiles.active=test` por padrão — o Liquibase aplica o baseline do zero a cada execução de testes (o H2 em memória é recriado por JVM) e o `LiquibaseBaselineIntegrationTest` valida tabelas, changesets, FKs, unique, índices e tipos. O perfil `docker` (usado por `backend/Dockerfile`) conecta ao PostgreSQL via variáveis de ambiente. Tabelas do domínio (criadas pelo baseline V1 a partir das entidades JPA):
 

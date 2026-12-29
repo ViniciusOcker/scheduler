@@ -1,10 +1,10 @@
 import { httpClient } from '../../comum/api/httpClient';
 import type {
   LoginRequest,
+  HistoricoPunicoesResponse,
   PerfilUsuario,
   RegistrarUsuarioRequest,
   TokenResponse,
-  PunicaoUsuarioResponse,
 } from '../tipos/usuario.types';
 
 export const usuarioService = {
@@ -23,8 +23,9 @@ export const usuarioService = {
     return data;
   },
 
-  async buscarMinhasPunicoes(): Promise<PunicaoUsuarioResponse[]> {
-    const { data } = await httpClient.get<PunicaoUsuarioResponse[]>('/usuarios/me/punicoes');
+  /** Historico de punicoes do usuario autenticado + contagem de strikes. */
+  async buscarMinhasPunicoes(): Promise<HistoricoPunicoesResponse> {
+    const { data } = await httpClient.get<HistoricoPunicoesResponse>('/usuarios/me/punicoes');
     return data;
   },
 };

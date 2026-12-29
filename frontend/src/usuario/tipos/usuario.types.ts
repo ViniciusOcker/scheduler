@@ -46,6 +46,8 @@ export type RestricaoFuncional =
   | 'EDITAR_DADOS_ORGANIZACAO'
   | 'CRIAR_NOVOS_AGENDAMENTOS';
 
+export type StatusPunicao = 'ATIVA' | 'PERDOADA' | 'REVOGADA';
+
 export interface PunicaoUsuarioResponse {
   id: string;
   tipoAlvo: TipoAlvoPunicao;
@@ -56,10 +58,24 @@ export interface PunicaoUsuarioResponse {
   aplicadoPorId: string;
   expiraEm: string | null;
   ativa: boolean;
+  status: StatusPunicao;
   revogadaEm: string | null;
   revogadaPorId: string | null;
   motivoRevogacao: string | null;
+  perdoadaEm: string | null;
+  perdoadaPorId: string | null;
+  motivoPerdao: string | null;
   criadoEm: string;
+}
+
+/**
+ * Historico de punicoes de um alvo (usuario ou organizacao) + contagem de strikes:
+ * punicoes LIMITACAO/BLOQUEIO_* nao revogadas contam como strike; perdoadas continuam
+ * contando; advertencias e punicoes revogadas nao contam.
+ */
+export interface HistoricoPunicoesResponse {
+  strikes: number;
+  punicoes: PunicaoUsuarioResponse[];
 }
 
 export interface UsuarioResumoResponse {

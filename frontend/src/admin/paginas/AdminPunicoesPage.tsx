@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { extrairErroApi } from '../../comum/api/problemDetail';
 import { useAuth } from '../../comum/contextos/AuthContext';
+import {
+  LABEL_STATUS_PUNICAO,
+  podeRevogarOuPerdoar,
+} from '../../comum/utils/punicoes';
 import { adminService } from '../servicos/adminService';
 import { SeletorUsuarioModal } from '../componentes/SeletorUsuarioModal';
 import { SeletorOrganizacaoModal } from '../componentes/SeletorOrganizacaoModal';
@@ -48,6 +52,11 @@ export function AdminPunicoesPage() {
   const [revogandoId, setRevogandoId] = useState<string | null>(null);
   const [motivoRevogacao, setMotivoRevogacao] = useState('');
   const [enviandoRevogacao, setEnviandoRevogacao] = useState(false);
+
+  // Perdão (encerra o efeito sem apagar a punicao como strike)
+  const [perdoandoId, setPerdoandoId] = useState<string | null>(null);
+  const [motivoPerdao, setMotivoPerdao] = useState('');
+  const [enviandoPerdao, setEnviandoPerdao] = useState(false);
 
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
@@ -157,6 +166,28 @@ export function AdminPunicoesPage() {
       setErro(extrairErroApi(err).mensagem);
     } finally {
       setEnviandoRevogacao(false);
+    }
+  }
+
+  async function handleConfirmarPerdao(e: FormEvent) {
+    e.preventDefault();
+    if (!perdoandoId || !motivoPerdao.trim()) return;
+
+    setEnviandoPerdao(true);
+    setErro(null);
+    setSucesso(null);
+    try {
+      await adminService.perdoarPunicao(perdoandoId, {
+        motivoPerdao: motivoPerdao.trim(),
+      });
+      setPerdoandoId(null);
+      setMotivoPerdao('');
+      setSucesso('Punição perdoada com sucesso (continua contando como strike).');
+      await buscarHistorico(tipoAlvo, alvoId);
+    } catch (err) {
+      setErro(extrairErroApi(err).mensagem);
+    } finally {
+      setEnviandoPerdao(false);
     }
   }
 
@@ -406,7 +437,7 @@ export function AdminPunicoesPage() {
                       ? ` • Expira em: ${new Date(p.expiraEm).toLocaleString('pt-BR')}`
                       : ''}
                   </div>
-                  {!p.ativa && p.motivoRevogacao && (
+                  {p.status === 'REVOGADA' && p.motivoRevogacao && (
                     <div
                       style={{
                         fontSize: '0.8rem',
@@ -421,23 +452,52 @@ export function AdminPunicoesPage() {
                       • Motivo: {p.motivoRevogacao}
                     </div>
                   )}
+                  {p.status === 'PERDOADA' && p.motivoPerdao && (
+                    <div
+                      style={{
+                        fontSize: '0.8rem',
+                        color: 'var(--cor-texto-secundario)',
+                        marginTop: '0.3rem',
+                      }}
+                    >
+                      Perdoada em:{' '}
+                      {p.perdoadaEm
+                        ? new Date(p.perdoadaEm).toLocaleString('pt-BR')
+                        : '-'}{' '}
+                      • Motivo: {p.motivoPerdao}
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span className="badge-status">
-                    {p.ativa ? 'ATIVA' : 'REVOGADA'}
-                  </span>
-                  {podeGerenciar && p.ativa && (
-                    <button
-                      type="button"
-                      className="btn-secundario"
-                      onClick={() => {
-                        setRevogandoId(p.id);
-                        setMotivoRevogacao('');
-                      }}
-                    >
-                      Revogar
-                    </button>
+                  <span className="badge-status">{LABEL_STATUS_PUNICAO[p.status]}</span>
+                  {/* Advertencia nao possui revogacao nem perdao; apenas
+                      LIMITACAO/BLOQUEIO_* ativas podem ser revogadas/perdoadas. */}
+                  {podeGerenciar && podeRevogarOuPerdoar(p) && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-secundario"
+                        onClick={() => {
+                          setRevogandoId(p.id);
+                          setMotivoRevogacao('');
+                          setPerdoandoId(null);
+                        }}
+                      >
+                        Revogar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secundario"
+                        onClick={() => {
+                          setPerdoandoId(p.id);
+                          setMotivoPerdao('');
+                          setRevogandoId(null);
+                        }}
+                      >
+                        Perdoar
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -485,6 +545,56 @@ export function AdminPunicoesPage() {
                     onClick={() => {
                       setRevogandoId(null);
                       setMotivoRevogacao('');
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </form>
+              )}
+
+              {perdoandoId === p.id && (
+                <form
+                  onSubmit={handleConfirmarPerdao}
+                  style={{
+                    marginTop: '0.85rem',
+                    paddingTop: '0.85rem',
+                    borderTop: '1px solid var(--cor-borda)',
+                    display: 'flex',
+                    gap: '0.5rem',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <input
+                    type="text"
+                    required
+                    maxLength={500}
+                    placeholder="Motivo do perdão"
+                    value={motivoPerdao}
+                    onChange={(e) => setMotivoPerdao(e.target.value)}
+                    style={{
+                      flex: 1,
+                      minWidth: '220px',
+                      padding: '0.55rem 0.75rem',
+                      borderRadius: 'var(--raio-sm)',
+                      border: '1px solid var(--cor-borda-input)',
+                      background: 'var(--cor-superficie)',
+                      color: 'var(--cor-texto)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="btn-primario"
+                    style={{ width: 'auto', marginTop: 0, padding: '0.55rem 1rem' }}
+                    disabled={enviandoPerdao}
+                  >
+                    {enviandoPerdao ? 'Perdoando...' : 'Confirmar perdão'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secundario"
+                    onClick={() => {
+                      setPerdoandoId(null);
+                      setMotivoPerdao('');
                     }}
                   >
                     Cancelar

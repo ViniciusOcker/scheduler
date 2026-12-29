@@ -9,7 +9,8 @@ Sistema multi-tenant de gestão de agendamentos e disponibilidade operacional. A
 - **Autenticação e Perfil:** Cadastro e acesso de usuários via e-mail e senha com sessões JWT stateless (janela de 4 horas / 14400s), papéis globais (`USUARIO`, `AUDITOR`, `OPERADOR`, `SYSADMIN`), validação de status da conta (`ATIVO`, `INATIVO`, `EXCLUIDO`) e respostas de erro padronizadas (RFC 7807 / `ProblemDetail`).
 - **Gestão de Organizações (Multi-tenant):** Criação e administração de organizações com controle de papéis internos (`GERENCIA`, `SECRETARIA` e `ATENDENTE`), busca paginada e gestão detalhada de membros, transferência de posse e exclusão lógica com validação de senha, auditoria imutável de ações (`AuditoriaOrganizacao`), rotinas agendadas de inatividade/purga física (180 dias de inatividade + janela de 30 dias para restauração por `SYSADMIN`/`OPERADOR`) e fluxo de convites com validade de 7 dias.
 - **Interface Web (React + TypeScript):** Login, cadastro, perfil, gestão de organizações, membros, convites, auditoria e painel de administração global (usuários, organizações, punições e status do sistema), com tema claro/escuro automático.
-- **Sistema de Punições e Moderação:** Aplicação e revogação de sanções administrativas para usuários e organizações (`ADVERTENCIA`, `LIMITACAO` com restrição funcional específica, `BLOQUEIO_TEMPORARIO` com regra de 3 strikes para promoção automática e `BLOQUEIO_PERMANENTE`), além de histórico completo para auditoria.
+- **Sistema de Punições e Moderação:** Aplicação, revogação e perdão de sanções administrativas para usuários e organizações (`ADVERTENCIA`, `LIMITACAO` com restrição funcional específica, `BLOQUEIO_TEMPORARIO` com regra de 3 strikes para promoção automática e `BLOQUEIO_PERMANENTE`), contagem de strikes, enforcement de bloqueios (conta bloqueada e organização em modo somente leitura), cascata de bloqueio permanente do dono para suas organizações e histórico completo para auditoria.
+- **Notificações:** Sistema genérico de notificações do usuário (sino no header com contador de não lidas), alimentado automaticamente por punições e perdões — usuários notificados sobre punições em suas contas; donos e gerência das organizações notificados sobre punições/perdões aplicados às organizações.
 - **Documentação Interativa (OpenAPI / Swagger):** Interface Swagger UI disponível exclusivamente no perfil `dev`, já configurada com autenticação Bearer JWT.
 - **Configuração Operacional (Gerência):**
   - Cadastro de unidades de atendimento e catálogo de operações (serviços).
@@ -72,9 +73,45 @@ docker compose -f infra/infra-stab/docker-compose.yml exec back \
   java -jar /app/app.jar --demote-admin=admin@exemplo.com
 ```
 
-## Aviso de punições no frontend
+## Ciclo de vida de punições: revogar x perdoar x strikes
 
-Usuários autenticados podem consultar `GET /usuarios/me/punicoes`. O layout autenticado busca essas punições ao montar e mostra um banner dismissível no topo somente quando existe pelo menos uma punição com `ativa === true`. Erros da API são silenciosos e não bloqueiam navegação.
+Punições podem ter dois desfechos administrativos distintos (ambos apenas para `LIMITACAO`, `BLOQUEIO_TEMPORARIO` e `BLOQUEIO_PERMANENTE`; **`ADVERTENCIA` não possui revogação nem perdão** — tentativas retornam `422`):
+
+| Ação | Endpoint | Efeito | Conta como strike? |
+|------|----------|--------|--------------------|
+| **Revogar** | `POST /admin/punicoes/{id}/revogar` | Invalida a punição (ex.: aplicada por engano); status `REVOGADA` | **Não** |
+| **Perdoar** | `POST /admin/punicoes/{id}/perdoar` (`motivoPerdao`) | Encerra o efeito ativo sem apagar a punição como erro; status `PERDOADA` | **Sim** |
+
+**Strikes:** contam exclusivamente punições `LIMITACAO`, `BLOQUEIO_TEMPORARIO` ou `BLOQUEIO_PERMANENTE` **não revogadas** (advertências nunca contam; perdoadas continuam contando). A contagem é exposta junto ao histórico em `GET /usuarios/me/punicoes` e `GET /organizacoes/{organizacaoId}/punicoes` (campo `strikes`).
+
+**Cascata de bloqueio permanente:** aplicar `BLOQUEIO_PERMANENTE` a um usuário aplica automaticamente `BLOQUEIO_PERMANENTE` a **todas as organizações que ele possui** (`dono`), com motivo referenciando o bloqueio do dono (changeset Liquibase V2 registra `perdoada_em`, `perdoada_por_id` e `motivo_perdao`).
+
+## Enforcement de punições (backend)
+
+- **Usuário bloqueado** (`BLOQUEIO_TEMPORARIO`/`BLOQUEIO_PERMANENTE` ativo/vigente): o filtro `FiltroBloqueioPunicoesFilter` (após o `JwtAuthFilter`) permite apenas login, `GET /usuarios/me` e `GET /usuarios/me/punicoes`; qualquer outro endpoint autenticado recebe `403` com `ProblemDetail` (`urn:scheduler:erro:conta-bloqueada`).
+- **Organização bloqueada:** todas as mutações (`POST`/`PUT`/`PATCH`/`DELETE`) em `/organizacoes/{organizacaoId}/**` recebem `403` (`urn:scheduler:erro:organizacao-bloqueada`) — modo somente leitura; `GET` seguem liberados. Hook documentado no filtro paracancelamento de agendamentos quando o módulo de Agendamentos existir.
+- **Organização com `LIMITACAO`:** as validações de domínio (`PunicaoService.validarRestricao`) rejeitam com `403` os endpoints cobertos por cada `RestricaoFuncional` (`ENVIAR_CONVITES` → envio de convites; `EDITAR_DADOS_ORGANIZACAO` → renomeação; `CRIAR_NOVOS_AGENDAMENTOS` → reserva para o módulo de agendamentos).
+
+## Notificações
+
+Emissão automática: punição/perdão em **usuário** notifica o próprio usuário; punição/perdão em **organização** notifica o **dono** e todos os membros **`GERENCIA`** (sem duplicidade). Tipos: `ADVERTENCIA`, `PUNICAO_LIMITACAO`, `PUNICAO_BLOQUEIO`, `PUNICAO_PERDOADA`, `PUNICAO_ORGANIZACAO`, `CONVITE_RECEBIDO` e `SISTEMA` (reservados).
+
+Endpoints (sempre escopados ao usuário autenticado):
+
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/usuarios/me/notificacoes` | Lista recente + `naoLidas` (contador do sino) |
+| `PATCH` | `/usuarios/me/notificacoes/{id}/ler` | Marca uma como lida (`404` se não pertencer ao usuário) |
+| `PATCH` | `/usuarios/me/notificacoes/ler-todas` | Marca todas como lidas |
+
+## Experiência de punições no frontend
+
+- **Conta bloqueada:** com `BLOQUEIO_TEMPORARIO`/`BLOQUEIO_PERMANENTE` ativo, o `AppLayout` substitui dashboard/sidebar por uma tela exclusiva (tipo do bloqueio, motivo, expiração em pt-BR ou "por tempo indeterminado", botão **Sair**).
+- **Banner de limitações:** banner dismissível no topo apenas para `LIMITACAO` ativas (advertências não aparecem no banner).
+- **Sino de notificações:** no header, ao lado de **Sair**, com badge de não lidas, painel com "Já li" por item e "Marcar todas como lidas". Falhas de API são silenciosas.
+- **Abas "Punições":** `/punicoes` (conta do usuário) e `/organizacoes/:organizacaoId/punicoes` (organização) exibem o contador de **strikes** e o histórico completo com status `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação.
+- **Organização punida:** modal resume as punições ativas ao abrir a organização; `LIMITACAO` desabilita as ações correspondentes (ex.: enviar convites, editar dados); `BLOQUEIO_*` coloca a interface em modo somente leitura (consultas liberadas).
+- **Administração (`/admin/punicoes`):** **Revogar** e **Perdoar** (com motivo inline) somente para `LIMITACAO`/`BLOQUEIO_*` ativas; advertências não oferecem nenhuma das duas ações.
 
 ---
 

@@ -4,6 +4,7 @@ import io.github.viniciusocker.scheduler.punicao.Punicao;
 import io.github.viniciusocker.scheduler.punicao.PunicaoService;
 import io.github.viniciusocker.scheduler.punicao.TipoAlvoPunicao;
 import io.github.viniciusocker.scheduler.punicao.TipoPunicao;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.HistoricoPunicoesResponse;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.UsuarioResumoResponse;
@@ -70,16 +71,19 @@ class UsuarioControllerTest {
     }
 
     @Test
-    @DisplayName("Deve retornar 200 OK com lista vazia quando o usuario nao possuir punicoes")
+    @DisplayName("Deve retornar 200 OK com lista vazia e zero strikes quando o usuario nao possuir punicoes")
     void deveRetornarListaVaziaDePunicoes() {
         Usuario usuario = Usuario.builder().id(UUID.randomUUID()).build();
+        when(punicaoService.contarStrikes(TipoAlvoPunicao.USUARIO, usuario.getId())).thenReturn(0L);
         when(punicaoService.listarPunicoesDoUsuario(usuario.getId())).thenReturn(List.of());
 
-        ResponseEntity<List<PunicaoResponse>> response = usuarioController.minhasPunicoes(usuario);
+        ResponseEntity<HistoricoPunicoesResponse> response = usuarioController.minhasPunicoes(usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue(response.getBody().isEmpty());
+        assertEquals(0L, response.getBody().strikes());
+        assertTrue(response.getBody().punicoes().isEmpty());
         verify(punicaoService).listarPunicoesDoUsuario(usuario.getId());
+        verify(punicaoService).contarStrikes(TipoAlvoPunicao.USUARIO, usuario.getId());
     }
 
     @Test
@@ -108,21 +112,23 @@ class UsuarioControllerTest {
                 .criadoEm(Instant.now())
                 .build();
 
+        when(punicaoService.contarStrikes(TipoAlvoPunicao.USUARIO, usuario.getId())).thenReturn(3L);
         when(punicaoService.listarPunicoesDoUsuario(usuario.getId())).thenReturn(List.of(ativa, revogada));
 
-        ResponseEntity<List<PunicaoResponse>> response = usuarioController.minhasPunicoes(usuario);
+        ResponseEntity<HistoricoPunicoesResponse> response = usuarioController.minhasPunicoes(usuario);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(2, response.getBody().size());
+        assertEquals(3L, response.getBody().strikes());
+        assertEquals(2, response.getBody().punicoes().size());
 
-        PunicaoResponse primeira = response.getBody().get(0);
+        PunicaoResponse primeira = response.getBody().punicoes().get(0);
         assertEquals(ativa.getId(), primeira.id());
         assertEquals(TipoPunicao.LIMITACAO, primeira.tipo());
         assertEquals(usuario.getId(), primeira.alvoId());
         assertTrue(primeira.ativa());
         assertEquals(expiracao, primeira.expiraEm());
 
-        PunicaoResponse segunda = response.getBody().get(1);
+        PunicaoResponse segunda = response.getBody().punicoes().get(1);
         assertEquals(revogada.getId(), segunda.id());
         assertEquals(false, segunda.ativa());
     }

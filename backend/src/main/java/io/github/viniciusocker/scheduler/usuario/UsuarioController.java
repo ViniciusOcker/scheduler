@@ -1,7 +1,8 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.punicao.PunicaoService;
-import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
+import io.github.viniciusocker.scheduler.punicao.TipoAlvoPunicao;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.HistoricoPunicoesResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.UsuarioResumoResponse;
 import lombok.RequiredArgsConstructor;
@@ -14,8 +15,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/usuarios")
@@ -31,16 +30,16 @@ public class UsuarioController {
     }
 
     /**
-     * Punicoes do proprio usuario autenticado (ativas e historicas). O escopo e
-     * sempre definido pelo principal da requisicao, portanto nenhum usuario
-     * consegue consultar as punicoes de outro.
+     * Punicoes do proprio usuario autenticado (ativas e historicas) + contagem de
+     * strikes (LIMITACAO/BLOQUEIO_* nao revogadas; perdoadas contam, advertencias e
+     * revogadas nao). O escopo e sempre definido pelo principal da requisicao, portanto
+     * nenhum usuario consegue consultar as punicoes de outro.
      */
     @GetMapping("/me/punicoes")
-    public ResponseEntity<List<PunicaoResponse>> minhasPunicoes(@AuthenticationPrincipal Usuario usuario) {
-        List<PunicaoResponse> punicoes = punicaoService.listarPunicoesDoUsuario(usuario.getId()).stream()
-                .map(PunicaoResponse::de)
-                .toList();
-        return ResponseEntity.ok(punicoes);
+    public ResponseEntity<HistoricoPunicoesResponse> minhasPunicoes(@AuthenticationPrincipal Usuario usuario) {
+        return ResponseEntity.ok(HistoricoPunicoesResponse.de(
+                punicaoService.contarStrikes(TipoAlvoPunicao.USUARIO, usuario.getId()),
+                punicaoService.listarPunicoesDoUsuario(usuario.getId())));
     }
 
     @GetMapping("/buscar")

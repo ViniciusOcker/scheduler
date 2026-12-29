@@ -1,64 +1,42 @@
 import { useEffect, useState } from 'react';
 import type { PunicaoUsuarioResponse } from '../../usuario/tipos/usuario.types';
-import { usuarioService } from '../../usuario/servicos/usuarioService';
+import {
+  LABEL_RESTRICAO_FUNCIONAL,
+  LABEL_TIPO_PUNICAO,
+  formatarDataHoraPunicao,
+} from '../utils/punicoes';
 
-const LABEL_TIPO: Record<PunicaoUsuarioResponse['tipo'], string> = {
-  ADVERTENCIA: 'Advertência',
-  LIMITACAO: 'Limitação',
-  BLOQUEIO_TEMPORARIO: 'Bloqueio temporário',
-  BLOQUEIO_PERMANENTE: 'Bloqueio permanente',
-};
-
-const LABEL_RESTRICAO: Record<NonNullable<PunicaoUsuarioResponse['restricao']>, string> = {
-  CRIAR_ORGANIZACAO: 'Criar organizações',
-  ACEITAR_CONVITES: 'Aceitar convites',
-  ENVIAR_CONVITES: 'Enviar convites',
-  EDITAR_DADOS_ORGANIZACAO: 'Editar dados da organização',
-  CRIAR_NOVOS_AGENDAMENTOS: 'Criar novos agendamentos',
-};
-
-function formatarExpiracao(expiraEm: string | null): string {
-  if (!expiraEm) return 'Sem data de expiração';
-  const data = new Date(expiraEm);
-  if (Number.isNaN(data.getTime())) return 'Data inválida';
-  return data.toLocaleString('pt-BR');
+interface NotificacaoPunicoesProps {
+  /** Limitações ativas do usuario (tipo LIMITACAO). Advertencias e bloqueios NAO
+   *  aparecem neste banner: bloqueios substituem a tela inteira (ContaBloqueada)
+   *  e advertencias sao apenas registradas no historico. */
+  limitacoes: PunicaoUsuarioResponse[];
 }
 
-export function NotificacaoPunicoes() {
-  const [ativas, setAtivas] = useState<PunicaoUsuarioResponse[]>([]);
+/**
+ * Banner dismissivel no topo do layout autenticado, exibido apenas para
+ * LIMITACOES ativas do usuario (restricoes funcionais em vigor).
+ */
+export function NotificacaoPunicoes({ limitacoes }: NotificacaoPunicoesProps) {
   const [visivel, setVisivel] = useState(true);
 
   useEffect(() => {
-    let cancelado = false;
+    setVisivel(true);
+  }, [limitacoes]);
 
-    usuarioService.buscarMinhasPunicoes()
-      .then((punicoes) => {
-        if (!cancelado) {
-          setAtivas(punicoes.filter((punicao) => punicao.ativa));
-          setVisivel(true);
-        }
-      })
-      .catch(() => {
-        // API/problema de rede: notificacao never bloqueia navegacao.
-        if (!cancelado) setAtivas([]);
-      });
-
-    return () => {
-      cancelado = true;
-    };
-  }, []);
-
-  if (!visivel || ativas.length === 0) return null;
+  if (!visivel || limitacoes.length === 0) return null;
 
   return (
-    <aside className="notificacao-punicoes" role="alert" aria-label="Punições ativas">
+    <aside className="notificacao-punicoes" role="alert" aria-label="Limitações ativas">
       <div className="notificacao-punicoes-conteudo">
-        {ativas.map((punicao) => (
+        {limitacoes.map((punicao) => (
           <div className="notificacao-punicao-item" key={punicao.id}>
-            <strong>{LABEL_TIPO[punicao.tipo]}</strong>
-            {punicao.restricao && <span>Restrição: {LABEL_RESTRICAO[punicao.restricao]}</span>}
+            <strong>{LABEL_TIPO_PUNICAO[punicao.tipo]}</strong>
+            {punicao.restricao && (
+              <span>Restrição: {LABEL_RESTRICAO_FUNCIONAL[punicao.restricao]}</span>
+            )}
             <span>Motivo: {punicao.motivo}</span>
-            <span>Expira em: {formatarExpiracao(punicao.expiraEm)}</span>
+            <span>Expira em: {formatarDataHoraPunicao(punicao.expiraEm)}</span>
           </div>
         ))}
       </div>
@@ -66,7 +44,7 @@ export function NotificacaoPunicoes() {
         type="button"
         className="notificacao-punicoes-fechar"
         onClick={() => setVisivel(false)}
-        aria-label="Dispensar aviso de punições"
+        aria-label="Dispensar aviso de limitações"
       >
         ×
       </button>

@@ -1,6 +1,7 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
 import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.*;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.HistoricoPunicoesResponse;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -86,6 +87,20 @@ public class OrganizacaoController {
                 .map(AuditoriaResponse::de)
                 .toList();
         return ResponseEntity.ok(auditoria);
+    }
+
+    /**
+     * Historico de punicoes da organizacao + strikes. Acesso: dono/gerencia da
+     * organizacao ou administradores globais (SYSADMIN/OPERADOR/AUDITOR), mesma regra
+     * da auditoria. Punicoes ativas de LIMITACAO/BLOQUEIO_* tambem sao aplicadas pelo
+     * filtro de punicoes ativas (mutacoes bloqueadas) e pelas validacoes de restricao
+     * funcional do servico.
+     */
+    @GetMapping("/{organizacaoId}/punicoes")
+    public ResponseEntity<HistoricoPunicoesResponse> listarPunicoes(
+            @PathVariable UUID organizacaoId,
+            @AuthenticationPrincipal Usuario usuario) {
+        return ResponseEntity.ok(organizacaoService.listarPunicoesOrganizacao(organizacaoId, usuario));
     }
 
     @GetMapping("/minhas")
