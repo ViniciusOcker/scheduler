@@ -310,4 +310,38 @@ class PunicaoServiceTest {
         assertTrue(punicaoService.listarHistorico(TipoAlvoPunicao.USUARIO, alvoId).isEmpty());
         verify(punicaoRepository).findByTipoAlvoAndAlvoIdOrderByCriadoEmDesc(TipoAlvoPunicao.USUARIO, alvoId);
     }
+
+    @Test
+    @DisplayName("Deve listar historico do usuario logado escopado a tipoAlvo USUARIO, incluindo revogadas")
+    void deveListarPunicoesDoUsuario() {
+        UUID usuarioId = UUID.randomUUID();
+        Punicao ativa = Punicao.builder()
+                .id(UUID.randomUUID())
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(usuarioId)
+                .tipo(TipoPunicao.BLOQUEIO_TEMPORARIO)
+                .motivo("Motivo")
+                .aplicadoPorId(UUID.randomUUID())
+                .ativa(true)
+                .build();
+        Punicao revogada = Punicao.builder()
+                .id(UUID.randomUUID())
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(usuarioId)
+                .tipo(TipoPunicao.ADVERTENCIA)
+                .motivo("Motivo")
+                .aplicadoPorId(UUID.randomUUID())
+                .ativa(false)
+                .build();
+
+        when(punicaoRepository.findByTipoAlvoAndAlvoIdOrderByCriadoEmDesc(TipoAlvoPunicao.USUARIO, usuarioId))
+                .thenReturn(List.of(ativa, revogada));
+
+        List<Punicao> resultado = punicaoService.listarPunicoesDoUsuario(usuarioId);
+
+        assertEquals(2, resultado.size());
+        assertTrue(resultado.get(0).isAtiva());
+        assertEquals(false, resultado.get(1).isAtiva());
+        verify(punicaoRepository).findByTipoAlvoAndAlvoIdOrderByCriadoEmDesc(TipoAlvoPunicao.USUARIO, usuarioId);
+    }
 }

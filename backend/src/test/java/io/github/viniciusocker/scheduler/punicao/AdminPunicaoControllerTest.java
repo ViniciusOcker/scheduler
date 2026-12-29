@@ -1,6 +1,5 @@
 package io.github.viniciusocker.scheduler.punicao;
 
-import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.AplicarPunicaoRequest;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.RevogarPunicaoRequest;
@@ -21,10 +20,17 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * A autorizacao por papel global de {@code /admin/punicoes/**} (SYSADMIN e
+ * OPERADOR) e responsabilidade exclusiva do {@code SecurityConfig}; estes testes
+ * cobram apenas o delegamento correto para o {@link PunicaoService}. O acesso
+ * negado (401/403) e validado em {@code AdminPunicoesSegurancaIntegrationTest}.
+ */
 @ExtendWith(MockitoExtension.class)
 class AdminPunicaoControllerTest {
 
@@ -42,20 +48,19 @@ class AdminPunicaoControllerTest {
     }
 
     @Test
-    @DisplayName("Deve aplicar punicao quando usuario for OPERADOR ou SYSADMIN")
+    @DisplayName("Deve aplicar punicao e registrar o administrador autenticado como autor")
     void deveAplicarPunicao() {
         Usuario operador = usuarioComPapel(PapelGlobal.OPERADOR);
         UUID alvoId = UUID.randomUUID();
         var req = new AplicarPunicaoRequest(
                 TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA,
-                RestricaoFuncional.ENVIAR_CONVITES, "Motivo", null
+                null, "Motivo", null
         );
         Punicao punicao = Punicao.builder()
                 .id(UUID.randomUUID())
                 .tipoAlvo(TipoAlvoPunicao.USUARIO)
                 .alvoId(alvoId)
                 .tipo(TipoPunicao.ADVERTENCIA)
-                .restricao(RestricaoFuncional.ENVIAR_CONVITES)
                 .motivo("Motivo")
                 .aplicadoPorId(operador.getId())
                 .criadoEm(Instant.now())
@@ -67,10 +72,14 @@ class AdminPunicaoControllerTest {
 
         assertEquals(HttpStatus.CREATED, res.getStatusCode());
         assertEquals(punicao.getId(), res.getBody().id());
+        verify(punicaoService).aplicar(
+                TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA,
+                null, "Motivo", operador.getId(), null
+        );
     }
 
     @Test
-    @DisplayName("Deve revogar punicao quando usuario for SYSADMIN")
+    @DisplayName("Deve revogar punicao informando o administrador autenticado")
     void deveRevogarPunicao() {
         Usuario sysadmin = usuarioComPapel(PapelGlobal.SYSADMIN);
         UUID punicaoId = UUID.randomUUID();
@@ -84,49 +93,40 @@ class AdminPunicaoControllerTest {
                 .aplicadoPorId(sysadmin.getId())
                 .criadoEm(Instant.now())
                 .revogadaEm(Instant.now())
+                .ativa(false)
                 .build();
 
         when(punicaoService.revogar(punicaoId, sysadmin.getId(), req.motivoRevogacao())).thenReturn(revogada);
 
         ResponseEntity<PunicaoResponse> res = controller.revogar(punicaoId, sysadmin, req);
+
         assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(false, res.getBody().ativa());
+        verify(punicaoService).revogar(punicaoId, sysadmin.getId(), "Revogado apos revisao");
     }
 
     @Test
-    @DisplayName("Deve permitir que AUDITOR liste historico, mas impedir aplicar/revogar")
-    void deveValidarPermissoesAuditorEComum() {
-        Usuario auditor = usuarioComPapel(PapelGlobal.AUDITOR);
-        Usuario comum = usuarioComPapel(PapelGlobal.USUARIO);
+    @DisplayName("Deve mapear o historico de punicoes do alvo para DTOs")
+    void deveListarHistorico() {
         UUID alvoId = UUID.randomUUID();
+        Punicao punicao = Punicao.builder()
+                .id(UUID.randomUUID())
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(alvoId)
+                .tipo(TipoPunicao.BLOQUEIO_TEMPORARIO)
+                .motivo("Motivo")
+                .aplicadoPorId(UUID.randomUUID())
+                .criadoEm(Instant.now())
+                .build();
 
-        when(punicaoService.listarHistorico(TipoAlvoPunicao.USUARIO, alvoId)).thenReturn(List.of());
+        when(punicaoService.listarHistorico(TipoAlvoPunicao.USUARIO, alvoId)).thenReturn(List.of(punicao));
 
-        assertEquals(HttpStatus.OK, controller.listarHistorico(auditor, TipoAlvoPunicao.USUARIO, alvoId).getStatusCode());
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.listarHistorico(comum, TipoAlvoPunicao.USUARIO, alvoId));
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.aplicar(auditor, new AplicarPunicaoRequest(
-                        TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA,
-                        RestricaoFuncional.ENVIAR_CONVITES, "Motivo", null)));
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.revogar(UUID.randomUUID(), auditor, new RevogarPunicaoRequest("Motivo")));
-    }
+        ResponseEntity<List<PunicaoResponse>> res = controller.listarHistorico(TipoAlvoPunicao.USUARIO, alvoId);
 
-    @Test
-    @DisplayName("Deve negar acesso quando usuario autenticado for nulo")
-    void deveNegarAcessoQuandoUsuarioNulo() {
-        UUID alvoId = UUID.randomUUID();
-        var reqAplicar = new AplicarPunicaoRequest(
-                TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA,
-                RestricaoFuncional.ENVIAR_CONVITES, "Motivo", null
-        );
-        var reqRevogar = new RevogarPunicaoRequest("Motivo");
-
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.aplicar(null, reqAplicar));
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.revogar(UUID.randomUUID(), null, reqRevogar));
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> controller.listarHistorico(null, TipoAlvoPunicao.USUARIO, alvoId));
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(1, res.getBody().size());
+        assertEquals(punicao.getId(), res.getBody().get(0).id());
+        assertEquals(TipoPunicao.BLOQUEIO_TEMPORARIO, res.getBody().get(0).tipo());
+        assertNull(res.getBody().get(0).restricao());
     }
 }

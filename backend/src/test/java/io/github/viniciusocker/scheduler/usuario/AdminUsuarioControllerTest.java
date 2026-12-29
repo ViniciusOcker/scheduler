@@ -35,10 +35,6 @@ class AdminUsuarioControllerTest {
     @Test
     @DisplayName("Deve retornar 200 OK com pagina de usuarios na listagem administrativa")
     void deveListarTodosComoAdmin() {
-        Usuario admin = Usuario.builder()
-                .id(UUID.randomUUID())
-                .papeisGlobais(Set.of(PapelGlobal.SYSADMIN))
-                .build();
         Pageable pageable = PageRequest.of(0, 20);
         Instant agora = Instant.now();
         var perfil = new PerfilUsuarioResponse(
@@ -47,15 +43,15 @@ class AdminUsuarioControllerTest {
         );
         Page<PerfilUsuarioResponse> pagina = new PageImpl<>(List.of(perfil), pageable, 1);
 
-        when(usuarioService.listarComoAdmin(admin, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable))
+        when(usuarioService.listarComoAdmin("vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable))
                 .thenReturn(pagina);
 
         ResponseEntity<Page<PerfilUsuarioResponse>> response = controller.listarTodos(
-                admin, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
+                "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(1, response.getBody().getTotalElements());
         assertEquals(perfil, response.getBody().getContent().get(0));
-        verify(usuarioService).listarComoAdmin(admin, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
+        verify(usuarioService).listarComoAdmin("vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
     }
 }

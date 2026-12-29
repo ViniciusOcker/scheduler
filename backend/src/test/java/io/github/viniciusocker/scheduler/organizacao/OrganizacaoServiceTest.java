@@ -375,9 +375,6 @@ class OrganizacaoServiceTest {
         Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
         UUID orgId = UUID.randomUUID();
 
-        // restaurarComoAdmin sem permissao
-        assertThrows(PermissaoOrganizacaoNegadaException.class, () -> organizacaoService.restaurarComoAdmin(orgId, auditor));
-
         // restaurarComoAdmin nao encontrada
         Usuario admin = criarUsuario(UUID.randomUUID(), "admin@exemplo.com", Set.of(PapelGlobal.SYSADMIN));
         when(organizacaoRepository.findById(orgId)).thenReturn(Optional.empty());
@@ -408,14 +405,10 @@ class OrganizacaoServiceTest {
         assertTrue(organizacaoService.listarAuditoria(orgId, dono).isEmpty());
 
         Pageable pageable = PageRequest.of(0, 20);
-        // listarTodasComoAdmin
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> organizacaoService.listarTodasComoAdmin(comum, null, null, pageable));
-
+        // listarTodasComoAdmin (autorizacao por papel e responsabilidade do SecurityConfig)
         when(organizacaoRepository.buscarTodasComFiltros("cli", StatusOrganizacao.ATIVA, pageable))
                 .thenReturn(new PageImpl<>(List.of(orgAtiva), pageable, 1));
-        assertEquals(1, organizacaoService.listarTodasComoAdmin(auditor, "  cli  ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
-        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, "  cli  ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
+        assertEquals(1, organizacaoService.listarTodasComoAdmin("  cli  ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
 
         // listarMinhasOrganizacoes
         when(membroRepository.buscarMinhasOrganizacoes(comum.getId(), StatusOrganizacao.ATIVA, null, null, pageable))
@@ -429,8 +422,8 @@ class OrganizacaoServiceTest {
         // Cobre nomeFiltro com null e em branco em listarTodasComoAdmin
         when(organizacaoRepository.buscarTodasComFiltros(null, StatusOrganizacao.ATIVA, pageable))
                 .thenReturn(new PageImpl<>(List.of(orgAtiva), pageable, 1));
-        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, null, StatusOrganizacao.ATIVA, pageable).getTotalElements());
-        assertEquals(1, organizacaoService.listarTodasComoAdmin(admin, "   ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
+        assertEquals(1, organizacaoService.listarTodasComoAdmin(null, StatusOrganizacao.ATIVA, pageable).getTotalElements());
+        assertEquals(1, organizacaoService.listarTodasComoAdmin("   ", StatusOrganizacao.ATIVA, pageable).getTotalElements());
 
 // Cobre termo == null em normalizarTermo (via listarMinhasOrganizacoes)
         assertTrue(organizacaoService.listarMinhasOrganizacoes(comum, null, null, pageable).isEmpty());

@@ -35,6 +35,36 @@ scheduler/
 
 Documentação detalhada da arquitetura em [`docs/README.md`](./docs/README.md).
 
+## Promoção segura de `SYSADMIN`
+
+O backend inclui um `ApplicationRunner` acionado por `--promote-admin=<email>`. A operação é idempotente, normaliza o e-mail e falha com código de saída `1` quando o usuário não existe:
+
+```bash
+cd backend
+./promover-admin.sh admin@exemplo.com
+```
+
+Também pode ser executado diretamente pelo JAR:
+
+```bash
+java -jar backend/target/scheduler-*.jar \
+  --spring.main.web-application-type=none \
+  --promote-admin=admin@exemplo.com
+```
+
+Dentro da stack `infra-stab`, o comando pode ser executado no contêiner do backend:
+
+```bash
+docker compose -f infra/infra-stab/docker-compose.yml exec back \
+  java -jar app.jar --spring.main.web-application-type=none --promote-admin=admin@exemplo.com
+```
+
+Sem `--promote-admin`, o runner não altera o banco e a inicialização normal da API continua usando o perfil configurado.
+
+## Aviso de punições no frontend
+
+Usuários autenticados podem consultar `GET /usuarios/me/punicoes`. O layout autenticado busca essas punições ao montar e mostra um banner dismissível no topo somente quando existe pelo menos uma punição com `ativa === true`. Erros da API são silenciosos e não bloqueiam navegação.
+
 ---
 
 ## Como Executar o Ambiente Local

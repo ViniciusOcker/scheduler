@@ -220,12 +220,13 @@ public class OrganizacaoService {
                 "Exclusao logica solicitada pelo dono. Purga fisica prevista para " + org.getExclusaoFisicaPrevistaPara());
     }
 
+    /**
+     * A autorizacao (SYSADMIN ou OPERADOR) e feita pelo {@code SecurityConfig}
+     * em {@code POST /admin/organizacoes/*}{@code /restaurar}; aqui ficam apenas
+     * as regras de dominio da restauracao.
+     */
     @Transactional
     public Organizacao restaurarComoAdmin(UUID organizacaoId, Usuario admin) {
-        if (!admin.isOperadorOuSuperior()) {
-            throw new PermissaoOrganizacaoNegadaException("Apenas SYSADMIN ou OPERADOR podem restaurar organizacoes.");
-        }
-
         Organizacao org = organizacaoRepository.findById(organizacaoId)
                 .orElseThrow(() -> new OrganizacaoNaoEncontradaException("Organizacao nao encontrada."));
 
@@ -260,16 +261,15 @@ public class OrganizacaoService {
         return auditoriaRepository.findByOrganizacaoIdOrderByCriadoEmDesc(org.getId());
     }
 
+    /**
+     * O acesso a esta listagem (SYSADMIN, OPERADOR ou AUDITOR) e garantido pelo
+     * {@code SecurityConfig} em {@code GET /admin/organizacoes}.
+     */
     @Transactional(readOnly = true)
     public Page<Organizacao> listarTodasComoAdmin(
-            Usuario admin,
             String nome,
             StatusOrganizacao status,
             Pageable pageable) {
-        if (!admin.podeAuditarGlobalmente()) {
-            throw new PermissaoOrganizacaoNegadaException("Acesso restrito a administradores e auditores do sistema.");
-        }
-
         String nomeFiltro = (nome == null || nome.isBlank()) ? null : nome.trim();
         return organizacaoRepository.buscarTodasComFiltros(nomeFiltro, status, pageable);
     }

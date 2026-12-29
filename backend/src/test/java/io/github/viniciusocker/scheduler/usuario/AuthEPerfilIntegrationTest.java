@@ -2,6 +2,11 @@ package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.organizacao.AuditoriaOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.ConviteOrganizacaoRepository;
+import io.github.viniciusocker.scheduler.punicao.Punicao;
+import io.github.viniciusocker.scheduler.punicao.PunicaoRepository;
+import io.github.viniciusocker.scheduler.punicao.TipoAlvoPunicao;
+import io.github.viniciusocker.scheduler.punicao.TipoPunicao;
+import io.github.viniciusocker.scheduler.punicao.RestricaoFuncional;
 import io.github.viniciusocker.scheduler.organizacao.MembroOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.OrganizacaoRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,8 +49,15 @@ class AuthEPerfilIntegrationTest {
     @Autowired
     private UsuarioRepository usuarioRepository;
 
+    @Autowired
+    private PunicaoRepository punicaoRepository;
+
+    @Autowired
+    private io.github.viniciusocker.scheduler.comum.seguranca.JwtService jwtService;
+
     @BeforeEach
     void limparBanco() {
+        punicaoRepository.deleteAll();
         auditoriaRepository.deleteAll();
         conviteRepository.deleteAll();
         membroRepository.deleteAll();
@@ -244,6 +256,64 @@ class AuthEPerfilIntegrationTest {
                                 """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.type").value("urn:scheduler:erro:credenciais-invalidas"));
+    }
+
+    @Test
+    @DisplayName("GET /usuarios/me/punicoes deve retornar vazio, ativo, expirada e revogada somente para o usuario autenticado")
+    void deveConsultarPropriasPunicoes() throws Exception {
+        Usuario usuario = usuarioRepository.save(Usuario.builder()
+                .nome("Punido").sobrenome("Usuario").email("punido@exemplo.com")
+                .senhaHash("{bcrypt}hash").status(StatusUsuario.ATIVO)
+                .papeisGlobais(java.util.Set.of(PapelGlobal.USUARIO)).build());
+
+        Usuario outro = usuarioRepository.save(Usuario.builder()
+                .nome("Outro").sobrenome("Usuario").email("outro@exemplo.com")
+                .senhaHash("{bcrypt}hash").status(StatusUsuario.ATIVO)
+                .papeisGlobais(java.util.Set.of(PapelGlobal.USUARIO)).build());
+
+        Punicao ativa = punicaoRepository.save(Punicao.builder()
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(usuario.getId())
+                .tipo(TipoPunicao.LIMITACAO).restricao(RestricaoFuncional.CRIAR_ORGANIZACAO)
+                .motivo("Restricao ativa").aplicadoPorId(outro.getId())
+                .expiraEm(Instant.now().plusSeconds(86400)).ativa(true).build());
+
+        Punicao revogada = punicaoRepository.save(Punicao.builder()
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(usuario.getId())
+                .tipo(TipoPunicao.ADVERTENCIA).motivo("Advertencia revogada")
+                .aplicadoPorId(outro.getId()).ativa(false)
+                .revogadaEm(Instant.now()).revogadaPorId(outro.getId())
+                .motivoRevogacao("Revisada").build());
+
+        punicaoRepository.save(Punicao.builder()
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(outro.getId())
+                .tipo(TipoPunicao.ADVERTENCIA).motivo("Nao pertence ao usuario")
+                .aplicadoPorId(outro.getId()).ativa(true).build());
+
+        String token = "Bearer " + jwtService.gerarToken(usuario.getId(), usuario.getPapeisGlobais());
+
+        mockMvc.perform(get("/usuarios/me/punicoes").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[?(@.id == '" + ativa.getId() + "')].ativa").value(true))
+                .andExpect(jsonPath("$[?(@.id == '" + revogada.getId() + "')].ativa").value(false));
+
+        mockMvc.perform(get("/usuarios/me/punicoes"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Deve retornar lista vazia de punicoes para usuario sem sancoes")
+    void deveRetornarPunicoesVazias() throws Exception {
+        Usuario usuario = usuarioRepository.save(Usuario.builder()
+                .nome("Sem").sobrenome("Punicao").email("limpo@exemplo.com")
+                .senhaHash("{bcrypt}hash").status(StatusUsuario.ATIVO)
+                .papeisGlobais(java.util.Set.of(PapelGlobal.USUARIO)).build());
+
+        String token = "Bearer " + jwtService.gerarToken(usuario.getId(), usuario.getPapeisGlobais());
+
+        mockMvc.perform(get("/usuarios/me/punicoes").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

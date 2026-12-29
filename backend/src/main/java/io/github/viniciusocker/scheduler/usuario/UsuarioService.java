@@ -1,7 +1,6 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
-import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
@@ -78,16 +77,16 @@ public class UsuarioService {
                 .map(AuthDtos.UsuarioResumoResponse::de);
     }
 
+    /**
+     * O acesso a esta listagem (SYSADMIN, OPERADOR ou AUDITOR) e garantido pelo
+     * {@code SecurityConfig} em {@code GET /admin/usuarios}.
+     */
     @Transactional(readOnly = true)
     public Page<PerfilUsuarioResponse> listarComoAdmin(
-            Usuario admin,
             String termo,
             StatusUsuario status,
             PapelGlobal papel,
             Pageable pageable) {
-        if (admin == null || !admin.podeAuditarGlobalmente()) {
-            throw new PermissaoOrganizacaoNegadaException("Acesso restrito a administradores e auditores do sistema.");
-        }
         return usuarioRepository.buscarComoAdmin(normalizarTermoBusca(termo), status, papel, pageable)
                 .map(PerfilUsuarioResponse::de);
     }

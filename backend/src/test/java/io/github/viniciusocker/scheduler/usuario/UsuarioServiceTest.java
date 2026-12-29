@@ -1,7 +1,6 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
-import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
@@ -262,30 +261,9 @@ class UsuarioServiceTest {
     }
 
     @Test
-    @DisplayName("Deve negar listagem administrativa quando usuario for nulo ou nao puder auditar globalmente")
-    void deveNegarListagemAdminSemPermissao() {
-        Pageable pageable = PageRequest.of(0, 20);
-        Usuario comum = Usuario.builder()
-                .id(UUID.randomUUID())
-                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
-                .build();
-
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> usuarioService.listarComoAdmin(null, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable));
-        assertThrows(PermissaoOrganizacaoNegadaException.class,
-                () -> usuarioService.listarComoAdmin(comum, "vin", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable));
-
-        verifyNoInteractions(usuarioRepository);
-    }
-
-    @Test
     @DisplayName("Deve listar usuarios como admin com filtros opcionais")
     void deveListarUsuariosComoAdminComSucesso() {
         Pageable pageable = PageRequest.of(0, 20);
-        Usuario admin = Usuario.builder()
-                .id(UUID.randomUUID())
-                .papeisGlobais(Set.of(PapelGlobal.AUDITOR))
-                .build();
         Usuario encontrado = Usuario.builder()
                 .id(UUID.randomUUID())
                 .nome("Maria")
@@ -299,7 +277,7 @@ class UsuarioServiceTest {
                 .thenReturn(new PageImpl<>(List.of(encontrado), pageable, 1));
 
         Page<PerfilUsuarioResponse> resultado = usuarioService.listarComoAdmin(
-                admin, "  maria  ", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
+                "  maria  ", StatusUsuario.ATIVO, PapelGlobal.USUARIO, pageable);
 
         assertEquals(1, resultado.getTotalElements());
         assertEquals("maria@exemplo.com", resultado.getContent().get(0).email());

@@ -23,12 +23,11 @@ public class AdminOrganizacaoController {
 
     @GetMapping
     public ResponseEntity<Page<OrganizacaoResponse>> listarTodas(
-            @AuthenticationPrincipal Usuario admin,
             @RequestParam(required = false) String nome,
             @RequestParam(required = false) StatusOrganizacao status,
             @PageableDefault(size = 20, sort = "nome") Pageable pageable) {
         Page<OrganizacaoResponse> pagina = organizacaoService
-                .listarTodasComoAdmin(admin, nome, status, pageable)
+                .listarTodasComoAdmin(nome, status, pageable)
                 .map(OrganizacaoResponse::de);
         return ResponseEntity.ok(pagina);
     }
