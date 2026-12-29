@@ -14,9 +14,12 @@ FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S spring && adduser -S spring -G spring
-USER spring:spring
 
 COPY --from=build /app/target/*.jar app.jar
+COPY scripts/scheduler-cli.sh /app/scheduler-cli.sh
+RUN chmod +x /app/scheduler-cli.sh
+
+USER spring:spring
 
 ENV SPRING_PROFILES_ACTIVE=docker
 
