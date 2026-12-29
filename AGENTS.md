@@ -6,11 +6,12 @@ This repository is a full-stack monorepo for the **Scheduler** application (user
 
 ```text
 scheduler/
-├── backend/    # REST API (Spring Boot, JPA/Hibernate, PostgreSQL, JWT Auth, RBAC)
-├── frontend/   # SPA (React, TypeScript, Vite, SCSS custom design system)
-├── infra/      # Infrastructure and container configuration (Docker / Compose)
-├── docs/       # Architecture documentation, OpenAPI specs, and technical guides
-└── README.md   # Project overview, setup, and usage instructions
+├── backend/            # REST API (Spring Boot, JPA/Hibernate, PostgreSQL/H2, JWT Auth, RBAC)
+├── frontend/           # SPA (React, TypeScript, Vite, SCSS custom design system)
+├── infra/              # Infrastructure and container configuration
+│   └── infra-stab/     # Stability/staging Docker Compose stack (db, back, front)
+├── docs/               # Architecture documentation, OpenAPI specs, and technical guides
+└── README.md           # Project overview, setup, and usage instructions
 
 ```
 
@@ -20,7 +21,8 @@ scheduler/
 * **Documentation & Configuration**: Write agent instructions and technical architecture docs clearly and concisely.
 * **Backend (`backend/`)**:
 * Spring Boot REST API with JWT authentication and stateless Spring Security (`SecurityConfig`).
-* PostgreSQL database with JPA/Hibernate repositories.
+* Profiles: `dev` uses **H2**, `test` is used for automated test execution, and containerized/Dockerfile runs activate the appropriate backend profile (`SPRING_PROFILES_ACTIVE`).
+* PostgreSQL database (containerized/stab/prod) with JPA/Hibernate repositories.
 * Global roles (`PapelGlobal`): `USUARIO`, `OPERADOR`, `AUDITOR`, `SYSADMIN`.
 * Organization roles (`PapelOrganizacao`): `GERENCIA`, `SECRETARIA`, `ATENDENTE` (plus owner flag `ehDono`).
 * Watch out for PostgreSQL `LIKE` filters with nullable `String` parameters: always use `CAST(:param AS string)` in JPQL queries.
@@ -38,12 +40,15 @@ scheduler/
 For every feature, refactor, or bug fix:
 
 1. **Always update documentation**:
-* Update relevant files under `docs/` to reflect architecture, endpoints, security rules, or data model changes.
+* Update relevant files under `docs/` to reflect architecture, endpoints, security rules, Spring profiles, infrastructure, or data model changes.
 * Update the root `README.md` whenever setup steps, structure, features, or commands change.
 
 
-2. **Always write and run tests**:
-* Create and execute **unit tests** and **integration tests** for the affected layer (backend and/or frontend).
+2. **Always write and run tests (`/docs-and-test`)**:
+* Always run backend tests with the **`test` profile**.
+* Elaborate **unit tests**, **integration tests**, and **system tests** (majority unit tests; integration and system tests focused on critical flows).
+* Cover both **happy paths** and **error cases**.
+* Target **> 80% code coverage** focused on critical parts of the codebase.
 * Never consider a task complete until tests pass.
 
 
@@ -52,9 +57,14 @@ For every feature, refactor, or bug fix:
 * When ordering Spring Security matchers, always place more specific rules (e.g., `POST /admin/organizacoes/*/restaurar`) before wildcard rules (e.g., `/admin/organizacoes/**`).
 
 
-4. **Minimal, focused changes**:
+4. **Git workflow (`/git-flow`)**:
+* Never commit directly to `main`. Always branch from `develop` (creating `develop` from `main` if it does not exist), validate changes with `/docs-and-test`, commit, and merge back into `develop`.
+
+
+5. **Infrastructure rebuild (`/infra-stab`)**:
+* When modifying `backend/`, `frontend/`, Dockerfiles, or Compose configs affecting the full stack, always rebuild and restart the `infra/infra-stab` environment (`db`, `back`, `front`) using `--build`.
+
+
+6. **Minimal, focused changes**:
 * Follow existing project patterns, naming conventions, and error handling (`GlobalExceptionHandler` / `extrairErroApi`).
 * Do not introduce unrequested dependencies or breaking API changes without documenting them.
-
-5. **Git workflow**:
-   - Never commit directly to `main`. Always branch from `develop` (creating `develop` from `main` if it does not exist), validate changes with `/docs-and-test`, commit, and merge back into `develop`.
