@@ -15,6 +15,9 @@ public interface OrganizacaoRepository extends JpaRepository<Organizacao, UUID> 
 
     Optional<Organizacao> findByIdAndStatusNot(UUID id, StatusOrganizacao status);
 
+    /** Organizacoes nao excluidas cujo dono seja o usuario informado (cascata de bloqueio). */
+    List<Organizacao> findByDonoIdAndStatusNot(UUID donoId, StatusOrganizacao status);
+
     List<Organizacao> findByStatusAndUltimaAtividadeEmBefore(StatusOrganizacao status, Instant limite);
 
     List<Organizacao> findByStatusAndExclusaoFisicaPrevistaParaBefore(StatusOrganizacao status, Instant referencia);

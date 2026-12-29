@@ -23,6 +23,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final FiltroBloqueioPunicoesFilter filtroBloqueioPunicoesFilter;
     private final List<String> allowedOrigins;
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerEnabled;
@@ -31,8 +32,10 @@ public class SecurityConfig {
 
     public SecurityConfig(
             JwtAuthFilter jwtAuthFilter,
+            FiltroBloqueioPunicoesFilter filtroBloqueioPunicoesFilter,
             @Value("${security.cors.allowed-origins:http://localhost:5173}") List<String> allowedOrigins) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.filtroBloqueioPunicoesFilter = filtroBloqueioPunicoesFilter;
         this.allowedOrigins = allowedOrigins;
     }
 
@@ -65,6 +68,10 @@ public class SecurityConfig {
                     auth.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                // Enforcement de punicoes ativas (bloqueio de usuario e modo somente
+                // leitura de organizacao) — precisa do SecurityContext preenchido pelo
+                // JwtAuthFilter, portanto registrada imediatamente apos ele.
+                .addFilterAfter(filtroBloqueioPunicoesFilter, JwtAuthFilter.class)
                 .build();
     }
 

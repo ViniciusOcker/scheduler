@@ -27,6 +27,9 @@ scheduler/
 * Global roles (`PapelGlobal`): `USUARIO`, `OPERADOR`, `AUDITOR`, `SYSADMIN`.
 * Organization roles (`PapelOrganizacao`): `GERENCIA`, `SECRETARIA`, `ATENDENTE` (plus owner flag `ehDono`).
 * Watch out for PostgreSQL `LIKE` filters with nullable `String` parameters: always use `CAST(:param AS string)` in JPQL queries.
+* **Punishment lifecycle:** `ADVERTENCIA` has no revoke/pardon step (422 on attempts); `LIMITACAO`/`BLOQUEIO_*` support both `revogar` (invalidates, stops counting as strike) and `perdoar` (ends the active effect, keeps counting as strike). Strikes = non-revoked `LIMITACAO`/`BLOQUEIO_*` only. `BLOQUEIO_PERMANENTE` on a user cascades to every organization they own.
+* **Enforcement:** `FiltroBloqueioPunicoesFilter` (after `JwtAuthFilter` in `SecurityConfig`) centrally blocks users with active `BLOQUEIO_*` (only login, `GET /usuarios/me`, `GET /usuarios/me/punicoes` allowed) and puts blocked organizations in read-only mode (all `/organizacoes/{id}/**` mutations → 403). Functional restrictions (`LIMITACAO`) stay in the domain (`PunicaoService.validarRestricao`).
+* **Notifications:** schema changes to `notificacoes` (or new emitters) must go through Liquibase; punishments/pardons emit notifications via `NotificacaoService` (user punishments → the user; organization punishments → owner + `GERENCIA` members).
 
 
 * **Frontend (`frontend/`)**:

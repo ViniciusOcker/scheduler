@@ -1,0 +1,16 @@
+# V2 — Perdao de punicao (revogar vs. perdoar).
+#
+# Novos campos em punicoes para registrar o perdao (encerra o efeito ativo sem apagar
+# a punicao como erro; punicao perdoada continua contando como strike):
+# perdoada_em, perdoada_por_id e motivo_perdao.
+databaseChangeLog:
+  - changeSet:
+      id: v2-0-0-alter-punicoes-add-perdao
+      author: viniciusocker
+      comment: "Perdao de punicao: perdoada_em, perdoada_por_id, motivo_perdao em punicoes"
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE punicoes ADD COLUMN perdoada_em TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE punicoes ADD COLUMN perdoada_por_id UUID;
+              ALTER TABLE punicoes ADD COLUMN motivo_perdao VARCHAR(500);

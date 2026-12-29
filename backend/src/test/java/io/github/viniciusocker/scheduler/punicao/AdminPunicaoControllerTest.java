@@ -1,6 +1,8 @@
 package io.github.viniciusocker.scheduler.punicao;
 
+import io.github.viniciusocker.scheduler.punicao.StatusPunicao;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.AplicarPunicaoRequest;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PerdoarPunicaoRequest;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.RevogarPunicaoRequest;
 import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
@@ -128,5 +130,36 @@ class AdminPunicaoControllerTest {
         assertEquals(punicao.getId(), res.getBody().get(0).id());
         assertEquals(TipoPunicao.BLOQUEIO_TEMPORARIO, res.getBody().get(0).tipo());
         assertNull(res.getBody().get(0).restricao());
+    }
+
+    @Test
+    @DisplayName("Deve perdoar punicao informando o administrador autenticado e o motivo do perdao")
+    void devePerdoarPunicao() {
+        Usuario operador = usuarioComPapel(PapelGlobal.OPERADOR);
+        UUID punicaoId = UUID.randomUUID();
+        var req = new PerdoarPunicaoRequest("Aplicada por engano");
+        Punicao perdoada = Punicao.builder()
+                .id(punicaoId)
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(UUID.randomUUID())
+                .tipo(TipoPunicao.LIMITACAO)
+                .motivo("Motivo")
+                .aplicadoPorId(operador.getId())
+                .ativa(false)
+                .perdoadaEm(Instant.now())
+                .perdoadaPorId(operador.getId())
+                .motivoPerdao("Aplicada por engano")
+                .criadoEm(Instant.now())
+                .build();
+
+        when(punicaoService.perdoar(punicaoId, operador.getId(), "Aplicada por engano")).thenReturn(perdoada);
+
+        ResponseEntity<PunicaoResponse> res = controller.perdoar(punicaoId, operador, req);
+
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals(perdoada.getId(), res.getBody().id());
+        assertEquals(StatusPunicao.PERDOADA, res.getBody().status());
+        assertEquals("Aplicada por engano", res.getBody().motivoPerdao());
+        verify(punicaoService).perdoar(punicaoId, operador.getId(), "Aplicada por engano");
     }
 }

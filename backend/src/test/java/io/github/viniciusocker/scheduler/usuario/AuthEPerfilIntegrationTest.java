@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.AuditoriaOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.ConviteOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.punicao.Punicao;
@@ -53,10 +54,14 @@ class AuthEPerfilIntegrationTest {
     private PunicaoRepository punicaoRepository;
 
     @Autowired
+    private NotificacaoRepository notificacaoRepository;
+
+    @Autowired
     private io.github.viniciusocker.scheduler.comum.seguranca.JwtService jwtService;
 
     @BeforeEach
     void limparBanco() {
+        notificacaoRepository.deleteAll();
         punicaoRepository.deleteAll();
         auditoriaRepository.deleteAll();
         conviteRepository.deleteAll();
@@ -293,9 +298,11 @@ class AuthEPerfilIntegrationTest {
 
         mockMvc.perform(get("/usuarios/me/punicoes").header("Authorization", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[?(@.id == '" + ativa.getId() + "')].ativa").value(true))
-                .andExpect(jsonPath("$[?(@.id == '" + revogada.getId() + "')].ativa").value(false));
+                .andExpect(jsonPath("$.strikes").value(1))
+                .andExpect(jsonPath("$.punicoes.length()").value(2))
+                .andExpect(jsonPath("$.punicoes[?(@.id == '" + ativa.getId() + "')].ativa").value(true))
+                .andExpect(jsonPath("$.punicoes[?(@.id == '" + revogada.getId() + "')].ativa").value(false))
+                .andExpect(jsonPath("$.punicoes[?(@.id == '" + revogada.getId() + "')].status").value("REVOGADA"));
 
         mockMvc.perform(get("/usuarios/me/punicoes"))
                 .andExpect(status().isForbidden());
@@ -313,7 +320,8 @@ class AuthEPerfilIntegrationTest {
 
         mockMvc.perform(get("/usuarios/me/punicoes").header("Authorization", token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.strikes").value(0))
+                .andExpect(jsonPath("$.punicoes.length()").value(0));
     }
 
     @Test

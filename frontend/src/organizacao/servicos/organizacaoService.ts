@@ -1,5 +1,6 @@
 import { httpClient } from '../../comum/api/httpClient';
 import type { PageResponse } from '../../comum/api/paginacao.types';
+import type { HistoricoPunicoesResponse } from '../../usuario/tipos/usuario.types';
 import type {
   ConviteResponse,
   CriarOrganizacaoRequest,
@@ -128,6 +129,16 @@ export const organizacaoService = {
   ): Promise<AuditoriaOrganizacaoResponse[]> {
     const { data } = await httpClient.get<AuditoriaOrganizacaoResponse[]>(
       `/organizacoes/${organizacaoId}/auditoria`
+    );
+    return data;
+  },
+
+  /** Historico de punicoes da organizacao + contagem de strikes. */
+  async buscarPunicoesOrganizacao(
+    organizacaoId: string
+  ): Promise<HistoricoPunicoesResponse> {
+    const { data } = await httpClient.get<HistoricoPunicoesResponse>(
+      `/organizacoes/${organizacaoId}/punicoes`
     );
     return data;
   },

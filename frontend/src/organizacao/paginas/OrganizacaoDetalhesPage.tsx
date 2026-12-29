@@ -5,8 +5,14 @@ import type { OrganizacaoOutletContext } from '../layout/OrganizacaoLayout';
 import { organizacaoService } from '../servicos/organizacaoService';
 
 export function OrganizacaoDetalhesPage() {
-  const { organizacao, recarregar } = useOutletContext<OrganizacaoOutletContext>();
+  const { organizacao, recarregar, bloqueioAtivo, restricoesAtivas } =
+    useOutletContext<OrganizacaoOutletContext>();
   const navigate = useNavigate();
+
+  // Enforcement de punicoes: bloqueio ativo => modo somente leitura;
+  // LIMITACAO/EDITAR_DADOS_ORGANIZACAO => edicao de dados desabilitada.
+  const podeEditarDados =
+    !bloqueioAtivo && !restricoesAtivas.has('EDITAR_DADOS_ORGANIZACAO');
 
   const [novoNome, setNovoNome] = useState(organizacao.nome);
   const [renomeando, setRenomeando] = useState(false);
@@ -105,6 +111,13 @@ export function OrganizacaoDetalhesPage() {
           style={{ borderTop: '1px solid #e2e8f0', marginTop: '1.5rem', paddingTop: '1.25rem' }}
         >
           <h4>Renomear organização</h4>
+          {!podeEditarDados && (
+            <p className="alerta alerta-aviso" style={{ marginTop: '0.5rem' }}>
+              {bloqueioAtivo
+                ? 'Organização em modo somente leitura (bloqueio ativo).'
+                : 'Edição de dados da organização restringida por limitação ativa.'}
+            </p>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
             <input
               type="text"
@@ -113,13 +126,16 @@ export function OrganizacaoDetalhesPage() {
               minLength={2}
               maxLength={150}
               required
+              disabled={!podeEditarDados}
+              title={!podeEditarDados ? 'Ação desabilitada por punição ativa na organização' : undefined}
               style={{ flex: 1, minWidth: '220px', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
             />
             <button
               type="submit"
               className="btn-primario"
               style={{ width: 'auto', marginTop: 0, padding: '0.55rem 1.25rem' }}
-              disabled={renomeando || novoNome.trim() === organizacao.nome}
+              disabled={!podeEditarDados || renomeando || novoNome.trim() === organizacao.nome}
+              title={!podeEditarDados ? 'Ação desabilitada por punição ativa na organização' : undefined}
             >
               {renomeando ? 'Salvando...' : 'Salvar nome'}
             </button>
@@ -146,6 +162,8 @@ export function OrganizacaoDetalhesPage() {
               className="btn-secundario"
               style={{ color: '#b91c1c', borderColor: '#fca5a5' }}
               onClick={() => setMostrarExclusao(true)}
+              disabled={bloqueioAtivo}
+              title={bloqueioAtivo ? 'Organização em modo somente leitura (bloqueio ativo)' : undefined}
             >
               Excluir organização
             </button>

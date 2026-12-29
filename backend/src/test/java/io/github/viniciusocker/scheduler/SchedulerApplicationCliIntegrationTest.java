@@ -1,6 +1,7 @@
 package io.github.viniciusocker.scheduler;
 
 import io.github.viniciusocker.scheduler.comum.cli.CliAdminExecutor;
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.AuditoriaOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.ConviteOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.MembroOrganizacaoRepository;
@@ -63,10 +64,13 @@ class SchedulerApplicationCliIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private CliAdminExecutor cliAdminExecutor;
+    @Autowired
+    private NotificacaoRepository notificacaoRepository;
 
     @BeforeEach
     void limparBase() {
         // Ordem inversa às dependências de chave estrangeira.
+        notificacaoRepository.deleteAll();
         punicaoRepository.deleteAll();
         auditoriaRepository.deleteAll();
         conviteRepository.deleteAll();

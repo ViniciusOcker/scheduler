@@ -1,7 +1,14 @@
 package io.github.viniciusocker.scheduler.punicao;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
+import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
+import io.github.viniciusocker.scheduler.organizacao.Organizacao;
+import io.github.viniciusocker.scheduler.organizacao.OrganizacaoRepository;
+import io.github.viniciusocker.scheduler.organizacao.StatusOrganizacao;
 import io.github.viniciusocker.scheduler.punicao.excecao.AlvoPunidoException;
 import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaException;
+import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
+import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -18,7 +25,25 @@ public class PunicaoService {
 
     public static final int LIMITE_STRIKES_PARA_PERMANENTE = 3;
 
+    /**
+     * Tipos que contabilizam strike: LIMITACAO, BLOQUEIO_TEMPORARIO e
+     * BLOQUEIO_PERMANENTE, desde que NAO revogados (perdoados continuam contando).
+     * Advertencias nunca contam. Ver {@link Punicao#contaComoStrike()}.
+     */
+    public static final List<TipoPunicao> TIPOS_STRIKE = List.of(
+            TipoPunicao.LIMITACAO,
+            TipoPunicao.BLOQUEIO_TEMPORARIO,
+            TipoPunicao.BLOQUEIO_PERMANENTE
+    );
+
+    private static final int TAMANHO_MOTIVO = 500;
+    private static final int TAMANHO_TITULO_NOTIFICACAO = 150;
+    private static final int TAMANHO_MENSAGEM_NOTIFICACAO = 1000;
+
     private final PunicaoRepository punicaoRepository;
+    private final OrganizacaoRepository organizacaoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final NotificacaoService notificacaoService;
 
     @Transactional
     public Punicao aplicar(
@@ -83,6 +108,16 @@ public class PunicaoService {
         Punicao salva = punicaoRepository.save(punicao);
         log.info("[PUNICAO-APLICADA] id={} alvo={}({}) tipo={} restricao={} admin={} motivo={}",
                 salva.getId(), tipoAlvo, alvoId, tipoEfetivo, restricao, aplicadoPorId, salva.getMotivo());
+
+        notificarPunicao(salva);
+
+        // Regra de cascata: bloqueio permanente em usuario dono bloqueia permanentemente
+        // todas as organizacoes que ele possui (incluindo a promocao automatica de
+        // BLOQUEIO_TEMPORARIO para PERMANENTE pelo limite de 3 strikes).
+        if (tipoAlvo == TipoAlvoPunicao.USUARIO && tipoEfetivo == TipoPunicao.BLOQUEIO_PERMANENTE) {
+            aplicarBloqueioPermanenteEmCascata(alvoId, aplicadoPorId, salva.getMotivo());
+        }
+
         return salva;
     }
 
@@ -92,11 +127,14 @@ public class PunicaoService {
             throw new PunicaoInvalidaException("O motivo da revogacao e obrigatorio.");
         }
 
-        Punicao punicao = punicaoRepository.findById(punicaoId)
-                .orElseThrow(() -> new PunicaoInvalidaException("Punicao nao encontrada."));
+        Punicao punicao = buscarPunicao(punicaoId);
+
+        if (punicao.getTipo() == TipoPunicao.ADVERTENCIA) {
+            throw new PunicaoInvalidaException("Advertencias nao possuem revogacao.");
+        }
 
         if (!punicao.isAtiva()) {
-            throw new PunicaoInvalidaException("Esta punicao ja foi revogada.");
+            throw new PunicaoInvalidaException("Esta punicao ja foi revogada ou perdoada.");
         }
 
         punicao.revogar(adminId, motivoRevogacao.trim());
@@ -104,6 +142,47 @@ public class PunicaoService {
         log.info("[PUNICAO-REVOGADA] id={} alvo={}({}) admin={} motivo={}",
                 atualizada.getId(), atualizada.getTipoAlvo(), atualizada.getAlvoId(), adminId, atualizada.getMotivoRevogacao());
         return atualizada;
+    }
+
+    /**
+     * Perdao: encerra o efeito ativo da punicao sem apaga-la como erro — a punicao
+     * permanece no historico e continua contando como strike. Diferente da revogacao,
+     * que invalida a punicao (ex.: aplicada por engano) e a exclui da contagem de strikes.
+     * Nao ha notificacao de revogacao; o perdao notifica o alvo (usuario) ou o
+     * dono/gerencia (organizacao).
+     */
+    @Transactional
+    public Punicao perdoar(UUID punicaoId, UUID adminId, String motivoPerdao) {
+        if (motivoPerdao == null || motivoPerdao.isBlank()) {
+            throw new PunicaoInvalidaException("O motivo do perdao e obrigatorio.");
+        }
+
+        Punicao punicao = buscarPunicao(punicaoId);
+
+        if (punicao.getTipo() == TipoPunicao.ADVERTENCIA) {
+            throw new PunicaoInvalidaException("Advertencias nao possuem perdao.");
+        }
+
+        if (!punicao.isAtiva()) {
+            throw new PunicaoInvalidaException("Esta punicao ja foi revogada ou perdoada.");
+        }
+
+        punicao.perdoar(adminId, motivoPerdao.trim());
+        Punicao atualizada = punicaoRepository.save(punicao);
+        log.info("[PUNICAO-PERDOADA] id={} alvo={}({}) admin={} motivo={}",
+                atualizada.getId(), atualizada.getTipoAlvo(), atualizada.getAlvoId(), adminId, atualizada.getMotivoPerdao());
+
+        notificarPerdao(atualizada);
+        return atualizada;
+    }
+
+    /**
+     * Contagem de strikes de um alvo (usuario ou organizacao): punicoes dos tipos
+     * {@link #TIPOS_STRIKE} que nao foram revogadas.
+     */
+    @Transactional(readOnly = true)
+    public long contarStrikes(TipoAlvoPunicao tipoAlvo, UUID alvoId) {
+        return punicaoRepository.countStrikes(tipoAlvo, alvoId, TIPOS_STRIKE);
     }
 
     @Transactional(readOnly = true)
@@ -156,5 +235,115 @@ public class PunicaoService {
         if (expiraEm == null || !expiraEm.isAfter(agora)) {
             throw new PunicaoInvalidaException("A data de expiracao deve ser informada e estar no futuro.");
         }
+    }
+
+    private Punicao buscarPunicao(UUID punicaoId) {
+        return punicaoRepository.findById(punicaoId)
+                .orElseThrow(() -> new PunicaoInvalidaException("Punicao nao encontrada."));
+    }
+
+    /**
+     * Cascata do bloqueio permanente: toda organizacao cujo {@code dono} seja o usuario
+     * permanentemente bloqueado recebe BLOQUEIO_PERMANENTE com motivo referente ao
+     * bloqueio do dono. Organizacoes excluidas sao ignoradas. A punicao em cascata e
+     * notificada ao dono/gerencia como qualquer punicao de organizacao.
+     */
+    private void aplicarBloqueioPermanenteEmCascata(UUID donoId, UUID aplicadoPorId, String motivoOriginal) {
+        List<Organizacao> organizacoes = organizacaoRepository.findByDonoIdAndStatusNot(donoId, StatusOrganizacao.EXCLUIDA);
+        if (organizacoes.isEmpty()) {
+            return;
+        }
+
+        String emailDono = usuarioRepository.findById(donoId)
+                .map(usuario -> usuario.getEmail())
+                .orElse(null);
+
+        String referenciaDono = emailDono != null ? " (" + emailDono + ")" : "";
+        for (Organizacao organizacao : organizacoes) {
+            String motivoCascata = limitar(
+                    "Bloqueio permanente em cascata: o dono da organizacao esta com bloqueio permanente"
+                            + referenciaDono + ". Motivo original: " + motivoOriginal,
+                    TAMANHO_MOTIVO);
+
+            Punicao cascata = punicaoRepository.save(Punicao.builder()
+                    .tipoAlvo(TipoAlvoPunicao.ORGANIZACAO)
+                    .alvoId(organizacao.getId())
+                    .tipo(TipoPunicao.BLOQUEIO_PERMANENTE)
+                    .motivo(motivoCascata)
+                    .aplicadoPorId(aplicadoPorId)
+                    .build());
+
+            log.info("[PUNICAO-CASCATA] BLOQUEIO_PERMANENTE aplicado a organizacao {} (dono bloqueado {})",
+                    organizacao.getId(), donoId);
+            notificarPunicaoOrganizacao(cascata, organizacao.getNome());
+        }
+    }
+
+    private void notificarPunicao(Punicao punicao) {
+        if (punicao.getTipoAlvo() == TipoAlvoPunicao.USUARIO) {
+            usuarioRepository.findById(punicao.getAlvoId())
+                    .ifPresent(usuario -> notificarPunicaoUsuario(punicao));
+            return;
+        }
+        organizacaoRepository.findById(punicao.getAlvoId())
+                .ifPresent(organizacao -> notificarPunicaoOrganizacao(punicao, organizacao.getNome()));
+    }
+
+    private void notificarPunicaoUsuario(Punicao punicao) {
+        TipoNotificacao tipo = switch (punicao.getTipo()) {
+            case ADVERTENCIA -> TipoNotificacao.ADVERTENCIA;
+            case LIMITACAO -> TipoNotificacao.PUNICAO_LIMITACAO;
+            case BLOQUEIO_TEMPORARIO, BLOQUEIO_PERMANENTE -> TipoNotificacao.PUNICAO_BLOQUEIO;
+        };
+        String titulo = switch (punicao.getTipo()) {
+            case ADVERTENCIA -> "Advertencia registrada";
+            case LIMITACAO -> "Limitacao aplicada a sua conta";
+            case BLOQUEIO_TEMPORARIO -> "Bloqueio temporario aplicado a sua conta";
+            case BLOQUEIO_PERMANENTE -> "Bloqueio permanente aplicado a sua conta";
+        };
+        notificacaoService.notificar(
+                punicao.getAlvoId(), tipo, titulo, montarMensagemPunicao(punicao), punicao.getId());
+    }
+
+    private void notificarPunicaoOrganizacao(Punicao punicao, String nomeOrganizacao) {
+        String titulo = limitar("Punicao aplicada a organizacao " + nomeOrganizacao, TAMANHO_TITULO_NOTIFICACAO);
+        notificacaoService.notificarOrganizacao(
+                punicao.getAlvoId(), TipoNotificacao.PUNICAO_ORGANIZACAO, titulo,
+                montarMensagemPunicao(punicao), punicao.getId());
+    }
+
+    private void notificarPerdao(Punicao punicao) {
+        String mensagem = limitar(
+                "A punicao " + punicao.getTipo() + " foi perdoada. Motivo: " + punicao.getMotivoPerdao(),
+                TAMANHO_MENSAGEM_NOTIFICACAO);
+
+        if (punicao.getTipoAlvo() == TipoAlvoPunicao.USUARIO) {
+            usuarioRepository.findById(punicao.getAlvoId()).ifPresent(usuario ->
+                    notificacaoService.notificar(
+                            punicao.getAlvoId(), TipoNotificacao.PUNICAO_PERDOADA, "Punicao perdoada",
+                            mensagem, punicao.getId()));
+            return;
+        }
+
+        organizacaoRepository.findById(punicao.getAlvoId()).ifPresent(organizacao ->
+                notificacaoService.notificarOrganizacao(
+                        punicao.getAlvoId(), TipoNotificacao.PUNICAO_PERDOADA,
+                        "Punicao perdoada na organizacao", mensagem, punicao.getId()));
+    }
+
+    private String montarMensagemPunicao(Punicao punicao) {
+        StringBuilder mensagem = new StringBuilder("Tipo: ").append(punicao.getTipo());
+        if (punicao.getRestricao() != null) {
+            mensagem.append(". Restricao: ").append(punicao.getRestricao());
+        }
+        mensagem.append(". Motivo: ").append(punicao.getMotivo());
+        mensagem.append(punicao.getExpiraEm() != null
+                ? ". Valida ate: " + punicao.getExpiraEm()
+                : ". Sem data de expiracao.");
+        return limitar(mensagem.toString(), TAMANHO_MENSAGEM_NOTIFICACAO);
+    }
+
+    private String limitar(String texto, int tamanhoMaximo) {
+        return texto.length() <= tamanhoMaximo ? texto : texto.substring(0, tamanhoMaximo);
     }
 }

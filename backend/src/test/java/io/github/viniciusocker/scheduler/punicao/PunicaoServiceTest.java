@@ -1,10 +1,18 @@
 package io.github.viniciusocker.scheduler.punicao;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
+import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
+import io.github.viniciusocker.scheduler.organizacao.Organizacao;
+import io.github.viniciusocker.scheduler.organizacao.OrganizacaoRepository;
+import io.github.viniciusocker.scheduler.organizacao.StatusOrganizacao;
 import io.github.viniciusocker.scheduler.punicao.excecao.AlvoPunidoException;
 import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaException;
+import io.github.viniciusocker.scheduler.usuario.Usuario;
+import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,6 +32,15 @@ class PunicaoServiceTest {
 
     @Mock
     private PunicaoRepository punicaoRepository;
+
+    @Mock
+    private OrganizacaoRepository organizacaoRepository;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private NotificacaoService notificacaoService;
 
     @InjectMocks
     private PunicaoService punicaoService;
@@ -343,5 +360,237 @@ class PunicaoServiceTest {
         assertTrue(resultado.get(0).isAtiva());
         assertEquals(false, resultado.get(1).isAtiva());
         verify(punicaoRepository).findByTipoAlvoAndAlvoIdOrderByCriadoEmDesc(TipoAlvoPunicao.USUARIO, usuarioId);
+    }
+
+    // ------------------------------------------------- revogar x perdoar
+
+    @Test
+    @DisplayName("Revogacao de ADVERTENCIA deve ser rejeitada como regra de negocio")
+    void deveRejeitarRevogacaoDeAdvertencia() {
+        UUID punicaoId = UUID.randomUUID();
+        Punicao advertencia = Punicao.builder()
+                .id(punicaoId)
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(UUID.randomUUID())
+                .tipo(TipoPunicao.ADVERTENCIA)
+                .motivo("Motivo")
+                .aplicadoPorId(UUID.randomUUID())
+                .build();
+        when(punicaoRepository.findById(punicaoId)).thenReturn(Optional.of(advertencia));
+
+        assertThrows(PunicaoInvalidaException.class,
+                () -> punicaoService.revogar(punicaoId, UUID.randomUUID(), "Nao deveria revogar"));
+        verify(punicaoRepository, never()).save(any(Punicao.class));
+    }
+
+    @Test
+    @DisplayName("Perdao deve encerrar o efeito, manter a punicao no historico e notificar o usuario")
+    void devePerdoarPunicaoAtivaNotificandoUsuario() {
+        UUID punicaoId = UUID.randomUUID();
+        UUID usuarioId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        Punicao limitacao = Punicao.builder()
+                .id(punicaoId)
+                .tipoAlvo(TipoAlvoPunicao.USUARIO)
+                .alvoId(usuarioId)
+                .tipo(TipoPunicao.LIMITACAO)
+                .restricao(RestricaoFuncional.CRIAR_ORGANIZACAO)
+                .motivo("Motivo")
+                .aplicadoPorId(adminId)
+                .build();
+        when(punicaoRepository.findById(punicaoId)).thenReturn(Optional.of(limitacao));
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(usuarioRepository.findById(usuarioId)).thenReturn(Optional.of(
+                Usuario.builder().id(usuarioId).email("alvo@exemplo.com").build()));
+
+        Punicao perdoada = punicaoService.perdoar(punicaoId, adminId, "Aplicada por engano");
+
+        assertFalse(perdoada.isAtiva());
+        assertTrue(perdoada.estaPerdoada());
+        assertEquals(StatusPunicao.PERDOADA, perdoada.statusPunicao());
+        verify(notificacaoService).notificar(
+                eq(usuarioId),
+                eq(TipoNotificacao.PUNICAO_PERDOADA),
+                eq("Punicao perdoada"),
+                anyString(),
+                eq(punicaoId));
+    }
+
+    @Test
+    @DisplayName("Perdao de punicao inexistente, com motivo vazio, de advertencia ou ja inativa deve falhar")
+    void deveFalharPerdoarEmCenariosInvalidos() {
+        UUID inexistente = UUID.randomUUID();
+        when(punicaoRepository.findById(inexistente)).thenReturn(Optional.empty());
+        assertThrows(PunicaoInvalidaException.class,
+                () -> punicaoService.perdoar(inexistente, UUID.randomUUID(), "Motivo"));
+
+        assertThrows(PunicaoInvalidaException.class,
+                () -> punicaoService.perdoar(UUID.randomUUID(), UUID.randomUUID(), "  "));
+
+        Punicao advertencia = Punicao.builder()
+                .id(UUID.randomUUID())
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(UUID.randomUUID())
+                .tipo(TipoPunicao.ADVERTENCIA).motivo("M").aplicadoPorId(UUID.randomUUID())
+                .build();
+        when(punicaoRepository.findById(advertencia.getId())).thenReturn(Optional.of(advertencia));
+        assertThrows(PunicaoInvalidaException.class,
+                () -> punicaoService.perdoar(advertencia.getId(), UUID.randomUUID(), "Motivo"));
+
+        Punicao revogada = Punicao.builder()
+                .id(UUID.randomUUID())
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(UUID.randomUUID())
+                .tipo(TipoPunicao.BLOQUEIO_TEMPORARIO).motivo("M").aplicadoPorId(UUID.randomUUID())
+                .ativa(false).revogadaEm(Instant.now()).build();
+        when(punicaoRepository.findById(revogada.getId())).thenReturn(Optional.of(revogada));
+        assertThrows(PunicaoInvalidaException.class,
+                () -> punicaoService.perdoar(revogada.getId(), UUID.randomUUID(), "Motivo"));
+    }
+
+    @Test
+    @DisplayName("Revogacao nao deve emitir notificacao (apenas aplicacao e perdao notificam)")
+    void revogacaoNaoDeveNotificar() {
+        UUID punicaoId = UUID.randomUUID();
+        Punicao limitacao = Punicao.builder()
+                .id(punicaoId)
+                .tipoAlvo(TipoAlvoPunicao.USUARIO).alvoId(UUID.randomUUID())
+                .tipo(TipoPunicao.LIMITACAO).motivo("M").aplicadoPorId(UUID.randomUUID())
+                .build();
+        when(punicaoRepository.findById(punicaoId)).thenReturn(Optional.of(limitacao));
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        punicaoService.revogar(punicaoId, UUID.randomUUID(), "Motivo de revogacao");
+
+        verifyNoInteractions(notificacaoService);
+    }
+
+    // ------------------------------------------------------------- strikes
+
+    @Test
+    @DisplayName("contarStrikes deve consultar o repositorio apenas com os tipos que contam strike")
+    void contarStrikesDeveDelegarAoRepositorio() {
+        UUID alvoId = UUID.randomUUID();
+        when(punicaoRepository.countStrikes(TipoAlvoPunicao.USUARIO, alvoId, PunicaoService.TIPOS_STRIKE))
+                .thenReturn(5L);
+
+        long strikes = punicaoService.contarStrikes(TipoAlvoPunicao.USUARIO, alvoId);
+
+        assertEquals(5L, strikes);
+        assertEquals(
+                List.of(TipoPunicao.LIMITACAO, TipoPunicao.BLOQUEIO_TEMPORARIO, TipoPunicao.BLOQUEIO_PERMANENTE),
+                PunicaoService.TIPOS_STRIKE);
+    }
+
+    // -------------------------------------------------------------- cascata
+
+    @Test
+    @DisplayName("BLOQUEIO_PERMANENTE em usuario deve cascata para todas as organizacoes do dono")
+    void deveAplicarCascataParaOrganizacoesDoDono() {
+        UUID donoId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(usuarioRepository.findById(donoId)).thenReturn(Optional.of(
+                Usuario.builder().id(donoId).email("dono@exemplo.com").build()));
+
+        Organizacao org1 = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica Um")
+                .dono(Usuario.builder().id(donoId).build()).build();
+        Organizacao org2 = Organizacao.builder()
+                .id(UUID.randomUUID()).nome("Clinica Dois")
+                .dono(Usuario.builder().id(donoId).build()).build();
+        when(organizacaoRepository.findByDonoIdAndStatusNot(donoId,
+                StatusOrganizacao.EXCLUIDA))
+                .thenReturn(List.of(org1, org2));
+
+        Punicao bloqueio = punicaoService.aplicar(
+                TipoAlvoPunicao.USUARIO, donoId, TipoPunicao.BLOQUEIO_PERMANENTE, null,
+                "Motivo original", adminId, null);
+
+        assertEquals(TipoPunicao.BLOQUEIO_PERMANENTE, bloqueio.getTipo());
+
+        ArgumentCaptor<Punicao> captor = ArgumentCaptor.forClass(Punicao.class);
+        verify(punicaoRepository, times(3)).save(captor.capture());
+        List<Punicao> salvas = captor.getAllValues();
+        Punicao cascata1 = salvas.get(1);
+        Punicao cascata2 = salvas.get(2);
+
+        for (Punicao cascata : List.of(cascata1, cascata2)) {
+            assertEquals(TipoAlvoPunicao.ORGANIZACAO, cascata.getTipoAlvo());
+            assertEquals(TipoPunicao.BLOQUEIO_PERMANENTE, cascata.getTipo());
+            assertTrue(cascata.getMotivo().startsWith("Bloqueio permanente em cascata"));
+            assertTrue(cascata.getMotivo().contains("dono@exemplo.com"));
+            assertTrue(cascata.getMotivo().contains("Motivo original"));
+            assertEquals(adminId, cascata.getAplicadoPorId());
+        }
+        assertEquals(org1.getId(), cascata1.getAlvoId());
+        assertEquals(org2.getId(), cascata2.getAlvoId());
+
+        verify(notificacaoService).notificarOrganizacao(
+                eq(org1.getId()), eq(TipoNotificacao.PUNICAO_ORGANIZACAO),
+                anyString(), anyString(), eq(cascata1.getId()));
+        verify(notificacaoService).notificarOrganizacao(
+                eq(org2.getId()), eq(TipoNotificacao.PUNICAO_ORGANIZACAO),
+                anyString(), anyString(), eq(cascata2.getId()));
+    }
+
+    @Test
+    @DisplayName("BLOQUEIO_TEMPORARIO e alvo ORGANIZACAO nao devem disparar cascata")
+    void naoDeveAplicarCascataForDoBLOQUEIO_PERMANENTEEmUsuario() {
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        punicaoService.aplicar(TipoAlvoPunicao.USUARIO, UUID.randomUUID(),
+                TipoPunicao.BLOQUEIO_TEMPORARIO, null, "Motivo", UUID.randomUUID(),
+                Instant.now().plus(2, ChronoUnit.DAYS));
+
+        punicaoService.aplicar(TipoAlvoPunicao.ORGANIZACAO, UUID.randomUUID(),
+                TipoPunicao.BLOQUEIO_PERMANENTE, null, "Motivo", UUID.randomUUID(), null);
+
+        verify(organizacaoRepository, never()).findByDonoIdAndStatusNot(any(), any());
+    }
+
+    // --------------------------------------------------------- notificacoes
+
+    @Test
+    @DisplayName("Punicao a usuario deve notificar o proprio alvo com o tipo correspondente")
+    void deveNotificarUsuarioAlvoDePunicao() {
+        UUID alvoId = UUID.randomUUID();
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(usuarioRepository.findById(alvoId)).thenReturn(Optional.of(
+                Usuario.builder().id(alvoId).email("alvo@exemplo.com").build()));
+
+        punicaoService.aplicar(TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA, null,
+                "Motivo", UUID.randomUUID(), null);
+
+        verify(notificacaoService).notificar(
+                eq(alvoId),
+                eq(TipoNotificacao.ADVERTENCIA),
+                eq("Advertencia registrada"), anyString(), any());
+
+        when(usuarioRepository.findById(alvoId)).thenReturn(Optional.of(
+                Usuario.builder().id(alvoId).email("alvo@exemplo.com").build()));
+        punicaoService.aplicar(TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.BLOQUEIO_TEMPORARIO, null,
+                "Motivo", UUID.randomUUID(), Instant.now().plus(1, ChronoUnit.DAYS));
+
+        verify(notificacaoService).notificar(
+                eq(alvoId),
+                eq(TipoNotificacao.PUNICAO_BLOQUEIO),
+                eq("Bloqueio temporario aplicado a sua conta"), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Punicao a organizacao deve notificar dono e gerencia (PUNICAO_ORGANIZACAO)")
+    void deveNotificarOrganizacaoQuandoAlvoEOrganizacao() {
+        UUID orgId = UUID.randomUUID();
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(organizacaoRepository.findById(orgId)).thenReturn(Optional.of(
+                Organizacao.builder().id(orgId).nome("Clinica").build()));
+
+        punicaoService.aplicar(TipoAlvoPunicao.ORGANIZACAO, orgId, TipoPunicao.LIMITACAO,
+                RestricaoFuncional.ENVIAR_CONVITES, "Motivo", UUID.randomUUID(),
+                Instant.now().plus(1, ChronoUnit.DAYS));
+
+        verify(notificacaoService).notificarOrganizacao(
+                eq(orgId),
+                eq(TipoNotificacao.PUNICAO_ORGANIZACAO),
+                eq("Punicao aplicada a organizacao Clinica"), anyString(), any());
     }
 }

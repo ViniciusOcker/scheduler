@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.comum.seguranca;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.Organizacao;
 import io.github.viniciusocker.scheduler.organizacao.AuditoriaOrganizacaoRepository;
 import io.github.viniciusocker.scheduler.organizacao.ConviteOrganizacaoRepository;
@@ -57,6 +58,8 @@ class AdminRotasSegurancaIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private JwtService jwtService;
+    @Autowired
+    private NotificacaoRepository notificacaoRepository;
 
     private String tokenComum;
     private String tokenAuditor;
@@ -65,6 +68,7 @@ class AdminRotasSegurancaIntegrationTest {
 
     @BeforeEach
     void setup() {
+        notificacaoRepository.deleteAll();
         punicaoRepository.deleteAll();
         auditoriaRepository.deleteAll();
         conviteRepository.deleteAll();
@@ -128,6 +132,13 @@ class AdminRotasSegurancaIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/admin/organizacoes/" + UUID.randomUUID() + "/restaurar")
                         .header("Authorization", tokenAuditor)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/admin/punicoes/" + UUID.randomUUID() + "/perdoar")
+                        .header("Authorization", tokenAuditor)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivoPerdao":"Tentativa de perdao"}
+                                """))
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/admin/sistema/check").header("Authorization", tokenAuditor)).andExpect(status().isForbidden());
     }
 
@@ -149,6 +160,14 @@ class AdminRotasSegurancaIntegrationTest {
 
         mockMvc.perform(post("/admin/organizacoes/" + UUID.randomUUID() + "/restaurar")
                         .header("Authorization", tokenOperador)).andExpect(status().isNotFound());
+        // Perdoar passa pela seguranca (OPERADOR) e chega a regra de negocio: punicao inexistente => 422
+        mockMvc.perform(post("/admin/punicoes/" + UUID.randomUUID() + "/perdoar")
+                        .header("Authorization", tokenOperador)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivoPerdao":"Revisao de punicao"}
+                                """))
+                .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(get("/admin/sistema/check").header("Authorization", tokenOperador)).andExpect(status().isForbidden());
     }
 

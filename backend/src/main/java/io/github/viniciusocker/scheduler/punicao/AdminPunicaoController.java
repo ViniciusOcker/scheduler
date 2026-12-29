@@ -1,6 +1,7 @@
 package io.github.viniciusocker.scheduler.punicao;
 
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.AplicarPunicaoRequest;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PerdoarPunicaoRequest;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.RevogarPunicaoRequest;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
@@ -49,6 +50,21 @@ public class AdminPunicaoController {
             @Valid @RequestBody RevogarPunicaoRequest request) {
         Punicao revogada = punicaoService.revogar(punicaoId, admin.getId(), request.motivoRevogacao());
         return ResponseEntity.ok(PunicaoResponse.de(revogada));
+    }
+
+    /**
+     * Perdao: encerra o efeito ativo sem apagar a punicao como erro (continua como
+     * strike). Protegido pelo {@code SecurityConfig} em {@code /admin/punicoes/**}
+     * (SYSADMIN/OPERADOR); advertencias e punicoes inativas sao rejeitadas como regra
+     * de negocio (422).
+     */
+    @PostMapping("/{punicaoId}/perdoar")
+    public ResponseEntity<PunicaoResponse> perdoar(
+            @PathVariable UUID punicaoId,
+            @AuthenticationPrincipal Usuario admin,
+            @Valid @RequestBody PerdoarPunicaoRequest request) {
+        Punicao perdoada = punicaoService.perdoar(punicaoId, admin.getId(), request.motivoPerdao());
+        return ResponseEntity.ok(PunicaoResponse.de(perdoada));
     }
 
     @GetMapping

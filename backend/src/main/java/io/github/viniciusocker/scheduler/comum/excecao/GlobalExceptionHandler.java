@@ -2,6 +2,7 @@ package io.github.viniciusocker.scheduler.comum.excecao;
 
 import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OrganizacaoNaoEncontradaException;
+import io.github.viniciusocker.scheduler.notificacao.excecao.NotificacaoNaoEncontradaException;
 import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
 import io.github.viniciusocker.scheduler.punicao.excecao.AlvoPunidoException;
 import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaException;
@@ -120,6 +121,16 @@ public class GlobalExceptionHandler {
                 HttpStatus.FORBIDDEN,
                 "urn:scheduler:erro:acesso-negado",
                 "Acesso negado",
+                ex.getMessage()
+        );
+    }
+
+    @ExceptionHandler(NotificacaoNaoEncontradaException.class)
+    public ProblemDetail tratarNotificacaoNaoEncontrada(NotificacaoNaoEncontradaException ex) {
+        return criarProblemDetail(
+                HttpStatus.NOT_FOUND,
+                "urn:scheduler:erro:notificacao-nao-encontrada",
+                "Notificacao nao encontrada",
                 ex.getMessage()
         );
     }

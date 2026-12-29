@@ -8,6 +8,7 @@ import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizaca
 import io.github.viniciusocker.scheduler.punicao.PunicaoService;
 import io.github.viniciusocker.scheduler.punicao.RestricaoFuncional;
 import io.github.viniciusocker.scheduler.punicao.TipoAlvoPunicao;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.HistoricoPunicoesResponse;
 import io.github.viniciusocker.scheduler.usuario.StatusUsuario;
 import io.github.viniciusocker.scheduler.usuario.Usuario;
 import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
@@ -259,6 +260,25 @@ public class OrganizacaoService {
         }
 
         return auditoriaRepository.findByOrganizacaoIdOrderByCriadoEmDesc(org.getId());
+    }
+
+    /**
+     * Historico de punicoes da organizacao + contagem de strikes, seguindo a mesma
+     * regra de acesso da auditoria: dono/gerencia da organizacao ou administradores
+     * globais (SYSADMIN/OPERADOR/AUDITOR).
+     */
+    @Transactional(readOnly = true)
+    public HistoricoPunicoesResponse listarPunicoesOrganizacao(UUID organizacaoId, Usuario ator) {
+        Organizacao org = organizacaoRepository.findById(organizacaoId)
+                .orElseThrow(() -> new OrganizacaoNaoEncontradaException("Organizacao nao encontrada."));
+
+        if (!ator.podeAuditarGlobalmente()) {
+            validarDonoOuGerencia(org, ator);
+        }
+
+        return HistoricoPunicoesResponse.de(
+                punicaoService.contarStrikes(TipoAlvoPunicao.ORGANIZACAO, org.getId()),
+                punicaoService.listarHistorico(TipoAlvoPunicao.ORGANIZACAO, org.getId()));
     }
 
     /**

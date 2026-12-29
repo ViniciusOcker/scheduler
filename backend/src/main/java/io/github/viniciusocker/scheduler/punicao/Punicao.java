@@ -57,6 +57,15 @@ public class Punicao {
     @Column(name = "motivo_revogacao", length = 500)
     private String motivoRevogacao;
 
+    @Column(name = "perdoada_em")
+    private Instant perdoadaEm;
+
+    @Column(name = "perdoada_por_id")
+    private UUID perdoadaPorId;
+
+    @Column(name = "motivo_perdao", length = 500)
+    private String motivoPerdao;
+
     @Column(name = "criado_em", nullable = false, updatable = false)
     private Instant criadoEm;
 
@@ -72,13 +81,71 @@ public class Punicao {
         return expiraEm == null || referencia.isBefore(expiraEm);
     }
 
+    /**
+     * Revogacao invalida a punicao como se ela nao tivesse existido (ex.: aplicada
+     * por engano). Advertencias nao possuem revogacao. A punicao revogada NAO conta
+     * como strike.
+     */
     public void revogar(UUID adminId, String motivoRevogacao) {
+        if (this.tipo == TipoPunicao.ADVERTENCIA) {
+            throw new IllegalStateException("Advertencias nao possuem revogacao.");
+        }
         if (!this.ativa) {
-            throw new IllegalStateException("A punicao ja se encontra inativa ou revogada.");
+            throw new IllegalStateException("A punicao ja se encontra inativa (revogada ou perdoada).");
         }
         this.ativa = false;
         this.revogadaEm = Instant.now();
         this.revogadaPorId = adminId;
         this.motivoRevogacao = motivoRevogacao;
+    }
+
+    /**
+     * Perdao encerra o efeito ativo da punicao SEM apaga-la como erro: a punicao
+     * permanece registrada e continua contando como strike. Advertencias nao possuem
+     * perdao (nao ha efeito ativo a encerrar).
+     */
+    public void perdoar(UUID adminId, String motivoPerdao) {
+        if (this.tipo == TipoPunicao.ADVERTENCIA) {
+            throw new IllegalStateException("Advertencias nao possuem perdao.");
+        }
+        if (!this.ativa) {
+            throw new IllegalStateException("A punicao ja se encontra inativa (revogada ou perdoada).");
+        }
+        this.ativa = false;
+        this.perdoadaEm = Instant.now();
+        this.perdoadaPorId = adminId;
+        this.motivoPerdao = motivoPerdao;
+    }
+
+    public boolean estaRevogada() {
+        return this.revogadaEm != null;
+    }
+
+    public boolean estaPerdoada() {
+        return this.perdoadaEm != null;
+    }
+
+    /** Situacao atual da punicao para exibicao: ATIVA, PERDOADA ou REVOGADA. */
+    public StatusPunicao statusPunicao() {
+        if (estaRevogada()) {
+            return StatusPunicao.REVOGADA;
+        }
+        if (estaPerdoada()) {
+            return StatusPunicao.PERDOADA;
+        }
+        return StatusPunicao.ATIVA;
+    }
+
+    /**
+     * Regra de strike: contabiliza exclusivamente punições dos tipos
+     * {@code LIMITACAO}, {@code BLOQUEIO_TEMPORARIO} ou {@code BLOQUEIO_PERMANENTE}
+     * que NAO foram revogadas. Advertências e punições revogadas nao contam;
+     * punições perdoadas continuam contando.
+     */
+    public boolean contaComoStrike() {
+        boolean tipoContavel = this.tipo == TipoPunicao.LIMITACAO
+                || this.tipo == TipoPunicao.BLOQUEIO_TEMPORARIO
+                || this.tipo == TipoPunicao.BLOQUEIO_PERMANENTE;
+        return tipoContavel && !estaRevogada();
     }
 }
