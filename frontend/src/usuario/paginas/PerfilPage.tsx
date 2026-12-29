@@ -1,12 +1,5 @@
 import { useAuth } from '../../comum/contextos/AuthContext';
-import type { PapelGlobal } from '../tipos/usuario.types';
-
-const LABEL_PAPEL: Record<PapelGlobal, string> = {
-  USUARIO: 'Usuário padrão',
-  OPERADOR: 'Operador',
-  AUDITOR: 'Auditor',
-  SYSADMIN: 'Administrador do sistema',
-};
+import { formatarPapelGlobal } from '../../comum/utils/papeis';
 
 export function PerfilPage() {
   const { usuario } = useAuth();
@@ -17,7 +10,7 @@ export function PerfilPage() {
 
   const papeisFormatados =
     usuario.papeisGlobais?.length > 0
-      ? usuario.papeisGlobais.map((papel) => LABEL_PAPEL[papel] ?? papel).join(', ')
+      ? usuario.papeisGlobais.map((papel) => formatarPapelGlobal(papel)).join(', ')
       : 'Nenhum';
 
   return (

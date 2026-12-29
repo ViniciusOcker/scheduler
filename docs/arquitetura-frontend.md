@@ -16,7 +16,7 @@ frontend/
 │   │   ├── contextos/      # AuthContext / AuthProvider / useAuth
 │   │   ├── layout/         # AppLayout
 │   │   ├── rotas/          # RotaPrivada, RotaPublica, RotaAdmin
-│   │   └── utils/          # punicoes (labels, strikes/bloqueios/restrições, formatação pt-BR)
+│   │   └── utils/          # punicoes (labels, strikes/bloqueios/restrições) e papeis (rótulos pt-BR), formatação pt-BR
 │   ├── usuario/            # tipos, usuarioService e páginas Login, Registro, Perfil, MinhasPunicoes
 │   ├── notificacao/        # tipos e notificacaoService (/usuarios/me/notificacoes)
 │   ├── organizacao/        # tipos, organizacaoService, layout, componentes (modal de punição) e páginas
@@ -84,6 +84,6 @@ Layouts:
 * **Membros:** `OrganizacaoMembrosPage` lista membros com filtro por termo/papel, altera papéis, remove membros e transfere posse (senha atual + seleção de membro) — todas as ações desabilitadas com bloqueio ativo (modo somente leitura).
 * **Auditoria:** `OrganizacaoAuditoriaPage` exibe o histórico de ações da organização.
 * **Punições:** `MinhasPunicoesPage` (`/punicoes`) e `OrganizacaoPunicoesPage` (aba da organização) exibem o contador de **strikes** e o histórico completo via `HistoricoPunicoesLista` (tipo, restrição, motivo, status `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação).
-* **Administração Global:** `AdminUsuariosPage` (listagem paginada com filtros `termo`, `status`, `papel`), `AdminOrganizacoesPage` (listagem paginada com filtros `nome`/`status` e restauração de organizações excluídas para `SYSADMIN`/`OPERADOR`), `AdminPunicoesPage` (consulta de histórico por alvo via `GET /admin/punicoes`, aplicação de punições com modais `SeletorUsuarioModal`/`SeletorOrganizacaoModal`; **Revogar** e **Perdoar** — ambos com motivo inline — exibidos apenas para `LIMITACAO`/`BLOQUEIO_*` ativas; advertências não oferecem nenhuma das duas ações) e `AdminSistemaPage` (status do sistema, banco e estatísticas, exclusiva para `SYSADMIN`).
+* **Administração Global:** `AdminUsuariosPage` (listagem paginada com filtros `termo`, `status`, `papel`; IAM embutido temporário: modais de **criação** de usuário — `SYSADMIN`/`OPERADOR` —, **edição** de nome/sobrenome e **gestão de papéis** visível apenas para `SYSADMIN`, com rótulos pt-BR via `comum/utils/papeis.ts`), `AdminOrganizacoesPage` (listagem paginada com filtros `nome`/`status`, restauração de organizações excluídas e **renomeação** para `SYSADMIN`/`OPERADOR`), `AdminPunicoesPage` (consulta de histórico por alvo via `GET /admin/punicoes`, aplicação de punições com modais `SeletorUsuarioModal`/`SeletorOrganizacaoModal`; **Revogar** e **Perdoar** — ambos com motivo inline — exibidos apenas para `LIMITACAO`/`BLOQUEIO_*` ativas; advertências não oferecem nenhuma das duas ações) e `AdminSistemaPage` (status do sistema, banco e estatísticas, exclusiva para `SYSADMIN`). O IAM embutido é temporário e não expõe exclusões (ver README).
 
 Serviços: `usuarioService` (`/auth/registrar`, `/auth/login`, `/usuarios/me`, `/usuarios/me/punicoes`), `notificacaoService` (`/usuarios/me/notificacoes`), `organizacaoService` (organizações, membros, convites, auditoria, punições da organização) e `adminService` (usuários, organizações, punições — aplicar/revogar/perdoar —, sistema) consomem exclusivamente os endpoints implementados no backend.

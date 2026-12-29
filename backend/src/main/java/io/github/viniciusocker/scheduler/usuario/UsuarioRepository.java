@@ -13,6 +13,8 @@ import java.util.UUID;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
 
+    Optional<Usuario> findByIdAndStatusNot(UUID id, StatusUsuario statusExcluido);
+
     Optional<Usuario> findByEmailAndStatusNot(String email, StatusUsuario statusExcluido);
 
     boolean existsByEmailAndStatusNot(String email, StatusUsuario statusExcluido);

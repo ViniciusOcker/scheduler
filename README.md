@@ -196,6 +196,19 @@ npm test
 
 ```
 
+## IAM embutido (temporário)
+
+O IAM administrativo embutido para usuários e organizações é **temporário**: será substituído quando um serviço de autenticação dedicado e externo estiver pronto. Por isso a implementação é intencionalmente mínima — **não existem endpoints de exclusão** (nem de usuários, nem de organizações).
+
+| Método | Rota | Acesso | Descrição |
+|--------|------|--------|-----------|
+| `POST` | `/admin/usuarios` | `SYSADMIN`, `OPERADOR` | Cria usuário (nome, sobrenome, e-mail, senha inicial e papéis iniciais opcionais; o papel base `USUARIO` é sempre incluído; e-mail duplicado → `409`) |
+| `PATCH` | `/admin/usuarios/{id}` | `SYSADMIN`, `OPERADOR` | Atualiza apenas os dados básicos (nome/sobrenome); `404` se não existir |
+| `PATCH` | `/admin/usuarios/{id}/papeis` | `SYSADMIN` | Gerencia papéis globais: o conjunto informado substitui os atuais, `USUARIO` é sempre mantido e os novos papéis valem nos próximos logins/tokens |
+| `PATCH` | `/admin/organizacoes/{id}` | `SYSADMIN`, `OPERADOR` | Renomeia a organização (auditada como `NOME_ALTERADO`); `404` se não existir |
+
+As listagens (`GET`) mantêm o acesso `SYSADMIN`/`OPERADOR`/`AUDITOR`. No frontend, `/admin/usuarios` ganha modais de criação, edição de dados e gestão de papéis (esta última visível apenas para `SYSADMIN`), e `/admin/organizacoes` ganha o modal de renomeação.
+
 ## Migrações de banco (Liquibase)
 
 O schema do banco é gerenciado **exclusivamente pelo Liquibase** — o Hibernate roda com `ddl-auto: validate` em todos os perfis (`dev`, `test`, `docker`) e apenas confirma o alinhamento entidade × schema na inicialização.

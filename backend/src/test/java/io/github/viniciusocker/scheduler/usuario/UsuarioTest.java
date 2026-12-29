@@ -251,4 +251,60 @@ class UsuarioTest {
         // Tentar remover papel base USUARIO deve lancar excecao
         assertThrows(IllegalArgumentException.class, () -> usuario.removerPapelGlobal(PapelGlobal.USUARIO));
     }
+
+    @Test
+    @DisplayName("atualizarDadosBasicos deve alterar nome e sobrenome preservando demais campos")
+    void atualizarDadosBasicosDeveAlterarNomeESobrenome() {
+        Usuario usuario = Usuario.builder()
+                .nome("Antigo").sobrenome("Nome")
+                .email("antigo@exemplo.com").senhaHash("hash")
+                .build();
+
+        usuario.atualizarDadosBasicos("Novo", "Sobrenome");
+
+        assertEquals("Novo", usuario.getNome());
+        assertEquals("Sobrenome", usuario.getSobrenome());
+        assertEquals("antigo@exemplo.com", usuario.getEmail());
+        assertEquals("hash", usuario.getSenhaHash());
+    }
+
+    @Test
+    @DisplayName("substituirPapeisGlobais deve trocar papeis administrativos e manter o papel base USUARIO")
+    void substituirPapeisGlobaisDeveManterUsuarioBase() {
+        Usuario usuario = Usuario.builder()
+                .papeisGlobais(new java.util.HashSet<>(java.util.Set.of(
+                        PapelGlobal.USUARIO, PapelGlobal.OPERADOR, PapelGlobal.SYSADMIN)))
+                .build();
+
+        usuario.substituirPapeisGlobais(java.util.Set.of(PapelGlobal.AUDITOR));
+
+        assertEquals(java.util.Set.of(PapelGlobal.USUARIO, PapelGlobal.AUDITOR), usuario.getPapeisGlobais());
+        assertFalse(usuario.possuiPapel(PapelGlobal.OPERADOR));
+        assertFalse(usuario.possuiPapel(PapelGlobal.SYSADMIN));
+    }
+
+    @Test
+    @DisplayName("substituirPapeisGlobais deve reconhecer USUARIO mesmo quando ausente do conjunto informado")
+    void substituirPapeisGlobaisDeveIncluirUsuarioBaseAusente() {
+        Usuario usuario = Usuario.builder()
+                .papeisGlobais(new java.util.HashSet<>(java.util.Set.of(PapelGlobal.USUARIO)))
+                .build();
+
+        usuario.substituirPapeisGlobais(java.util.Set.of(PapelGlobal.OPERADOR));
+
+        assertTrue(usuario.possuiPapel(PapelGlobal.USUARIO));
+        assertTrue(usuario.possuiPapel(PapelGlobal.OPERADOR));
+    }
+
+    @Test
+    @DisplayName("substituirPapeisGlobais deve rejeitar conjunto vazio ou nulo")
+    void substituirPapeisGlobaisDeveRejeitarConjuntoVazio() {
+        Usuario usuario = Usuario.builder()
+                .papeisGlobais(new java.util.HashSet<>(java.util.Set.of(PapelGlobal.USUARIO)))
+                .build();
+
+        assertThrows(IllegalStateException.class, () -> usuario.substituirPapeisGlobais(java.util.Set.of()));
+        assertThrows(IllegalStateException.class, () -> usuario.substituirPapeisGlobais(null));
+        assertTrue(usuario.possuiPapel(PapelGlobal.USUARIO));
+    }
 }

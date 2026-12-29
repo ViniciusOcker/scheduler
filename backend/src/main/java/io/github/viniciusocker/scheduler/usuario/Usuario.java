@@ -157,6 +157,30 @@ public class Usuario {
         this.papeisGlobais.add(papel);
     }
 
+    /** Atualizacao de dados basicos de perfil (IAM administrativo temporario). */
+    public void atualizarDadosBasicos(String nome, String sobrenome) {
+        this.nome = nome;
+        this.sobrenome = sobrenome;
+    }
+
+    /**
+     * Substitui o conjunto de papeis globais. O papel base {@link PapelGlobal#USUARIO}
+     * e sempre mantido (nao pode ser removido); os demais papéis sao substituidos
+     * pelo conjunto informado. Usado pela administracao de papeis (IAM temporario).
+     */
+    public void substituirPapeisGlobais(java.util.Collection<PapelGlobal> papeis) {
+        if (papeis == null || papeis.isEmpty()) {
+            throw new IllegalStateException("Informe ao menos um papel global.");
+        }
+        Set<PapelGlobal> novos = new HashSet<>(papeis);
+        novos.add(PapelGlobal.USUARIO);
+        if (this.papeisGlobais == null) {
+            this.papeisGlobais = new HashSet<>();
+        }
+        this.papeisGlobais.clear();
+        this.papeisGlobais.addAll(novos);
+    }
+
     public void removerPapelGlobal(PapelGlobal papel) {
         if (papel == PapelGlobal.USUARIO) {
             throw new IllegalArgumentException("O papel base USUARIO nao pode ser removido.");

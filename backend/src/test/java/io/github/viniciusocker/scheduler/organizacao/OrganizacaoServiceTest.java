@@ -198,6 +198,54 @@ class OrganizacaoServiceTest {
     }
 
     @Test
+    @DisplayName("Renomeacao pela administracao global deve renomear sem verificacao de dono e publicar auditoria")
+    void renomearComoAdminDeveRenomearEPublicarAuditoria() {
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Usuario admin = criarUsuario(UUID.randomUUID(), "admin@exemplo.com",
+                Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID())
+                .nome("Clinica Antiga")
+                .dono(dono)
+                .status(StatusOrganizacao.ATIVA)
+                .build();
+
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(organizacaoRepository.save(any(Organizacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Organizacao renomeada = organizacaoService.renomearComoAdmin(org.getId(), "  Clinica Rebatizada  ", admin);
+
+        assertEquals("Clinica Rebatizada", renomeada.getNome());
+        verify(eventPublisher).publishEvent(any(OrganizacaoEvento.class));
+    }
+
+    @Test
+    @DisplayName("Renomeacao pela administracao global deve validar nome nulo e organizar inexistente/excluida")
+    void renomearComoAdminDeveValidarNomeEExistencia() {
+        // Observacao: o limite de tamanho (2..150) e validado no DTO
+        // (RenomearOrganizacaoAdminRequest @Size); o servico rejeita nome nulo.
+        Usuario admin = criarUsuario(UUID.randomUUID(), "admin@exemplo.com",
+                Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN));
+
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID())
+                .nome("Clinica")
+                .dono(criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO)))
+                .status(StatusOrganizacao.ATIVA)
+                .build();
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+
+        assertThrows(OperacaoOrganizacaoInvalidaException.class,
+                () -> organizacaoService.renomearComoAdmin(org.getId(), null, admin));
+
+        when(organizacaoRepository.findByIdAndStatusNot(any(), any())).thenReturn(Optional.empty());
+        assertThrows(OrganizacaoNaoEncontradaException.class,
+                () -> organizacaoService.renomearComoAdmin(UUID.randomUUID(), "Clinica Nova", admin));
+    }
+
+    @Test
     @DisplayName("Deve validar regras de envio de convite (papel nulo, ja membro, convite pendente e gerencia)")
     void deveValidarRegrasDeEnvioDeConvite() {
         Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
