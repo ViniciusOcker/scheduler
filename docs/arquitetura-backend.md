@@ -41,12 +41,16 @@ Ordem dos matchers (mais específico primeiro):
 | `/admin/sistema/**` | `SYSADMIN` |
 | Qualquer outra rota | autenticado (`anyRequest().authenticated()`) |
 
-Além do filtro, os controllers/serviços reforçam regras com verificações explícitas (ex.: `AdminPunicaoController` exige `OPERADOR`/`SYSADMIN` para escrita e `podeAuditarGlobalmente()` para consulta; `AdminSistemaController` exige `SYSADMIN`).
+Além do filtro central do `SecurityConfig`, os serviços mantêm regras de domínio próprias (dono/membro, senha, prazo de restauração e escopo de punição). Controles administrativos redundantes não devem ser reimplementados em controllers ou serviços.
 
 ### Papéis
 
 * **Globais (`PapelGlobal`):** `USUARIO` (papel base, não removível), `OPERADOR` (moderação/suporte, punições não permanentes e restauração de organizações), `AUDITOR` (leitura/auditoria global), `SYSADMIN` (acesso irrestrito, incluindo checksystem).
 * **Da organização (`PapelOrganizacao`):** `GERENCIA`, `SECRETARIA`, `ATENDENTE`; o dono (`Organizacao.dono`) é marcado separadamente por `ehDono` (o dono é cadastrado como membro com papel `GERENCIA`).
+
+## Autorização centralizada e verificações redundantes
+
+Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` primeiro, depois `/admin/organizacoes/**`, `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**`.
 
 ## Endpoints implementados
 
@@ -57,6 +61,8 @@ Além do filtro, os controllers/serviços reforçam regras com verificações ex
 | `POST` | `/auth/login` | Autentica e retorna token JWT |
 | `GET` | `/usuarios/me` | Perfil do usuário autenticado |
 | `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
+| `GET` | `/usuarios/me/punicoes` | Lista as punições ativas e históricas do usuário autenticado, todas escopadas pelo próprio `Usuario` principal; inclui tipo, restrição, motivo, `ativa`, `criadoEm` e `expiraEm` |
+| `GET` | `/usuarios/me/punicoes` | Lista todas as punições do usuário autenticado (ativas e históricas), escopadas pelo principal do JWT; inclui tipo, restrição, motivo, status `ativa`, criação e expiração |
 | `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |
 
 ### Organizações, membros e convites

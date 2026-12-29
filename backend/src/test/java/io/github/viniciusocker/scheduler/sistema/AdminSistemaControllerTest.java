@@ -1,11 +1,8 @@
 package io.github.viniciusocker.scheduler.sistema;
 
-import io.github.viniciusocker.scheduler.organizacao.excecao.PermissaoOrganizacaoNegadaException;
 import io.github.viniciusocker.scheduler.sistema.dto.SistemaDtos.CheckSystemResponse;
 import io.github.viniciusocker.scheduler.sistema.dto.SistemaDtos.EstatisticasPlataforma;
 import io.github.viniciusocker.scheduler.sistema.dto.SistemaDtos.StatusBancoDados;
-import io.github.viniciusocker.scheduler.usuario.PapelGlobal;
-import io.github.viniciusocker.scheduler.usuario.Usuario;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,12 +13,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * O acesso exclusivo a SYSADMIN em {@code /admin/sistema/**} e garantido pelo
+ * {@code SecurityConfig}; o teste cobre apenas o delegamento para o
+ * {@link CheckSystemService}. O acesso negado (401/403) e validado em
+ * {@code AdminSistemaSegurancaIntegrationTest}.
+ */
 @ExtendWith(MockitoExtension.class)
 class AdminSistemaControllerTest {
 
@@ -32,9 +34,8 @@ class AdminSistemaControllerTest {
     private AdminSistemaController controller;
 
     @Test
-    @DisplayName("Deve retornar checksystem quando usuario for SYSADMIN")
-    void deveRetornarCheckSystemParaSysAdmin() {
-        Usuario sysadmin = Usuario.builder().papeisGlobais(Set.of(PapelGlobal.SYSADMIN)).build();
+    @DisplayName("Deve retornar o checksystem quando autorizado pelo SecurityConfig")
+    void deveRetornarCheckSystem() {
         var esperado = new CheckSystemResponse(
                 "UP", Instant.now(), 120L,
                 new StatusBancoDados("UP", 5L),
@@ -42,20 +43,10 @@ class AdminSistemaControllerTest {
         );
         when(checkSystemService.verificar()).thenReturn(esperado);
 
-        ResponseEntity<CheckSystemResponse> response = controller.checkSystem(sysadmin);
+        ResponseEntity<CheckSystemResponse> response = controller.checkSystem();
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(esperado, response.getBody());
-    }
-
-    @Test
-    @DisplayName("Deve negar acesso quando usuario for nulo ou nao for SYSADMIN")
-    void deveNegarAcessoParaNaoSysAdmin() {
-        Usuario comum = Usuario.builder().papeisGlobais(Set.of(PapelGlobal.USUARIO)).build();
-        Usuario operador = Usuario.builder().papeisGlobais(Set.of(PapelGlobal.OPERADOR)).build();
-
-        assertThrows(PermissaoOrganizacaoNegadaException.class, () -> controller.checkSystem(null));
-        assertThrows(PermissaoOrganizacaoNegadaException.class, () -> controller.checkSystem(comum));
-        assertThrows(PermissaoOrganizacaoNegadaException.class, () -> controller.checkSystem(operador));
+        verify(checkSystemService).verificar();
     }
 }

@@ -142,6 +142,16 @@ public class PunicaoService {
         return punicaoRepository.findByTipoAlvoAndAlvoIdOrderByCriadoEmDesc(tipoAlvo, alvoId);
     }
 
+    /**
+     * Historico completo (punicoes ativas, revogadas e expiradas) aplicadas a um
+     * usuario. Base do endpoint self-service {@code GET /usuarios/me/punicoes},
+     * sempre restrito ao proprio usuario autenticado.
+     */
+    @Transactional(readOnly = true)
+    public List<Punicao> listarPunicoesDoUsuario(UUID usuarioId) {
+        return listarHistorico(TipoAlvoPunicao.USUARIO, usuarioId);
+    }
+
     private void validarExpiracaoFutura(Instant expiraEm, Instant agora) {
         if (expiraEm == null || !expiraEm.isAfter(agora)) {
             throw new PunicaoInvalidaException("A data de expiracao deve ser informada e estar no futuro.");

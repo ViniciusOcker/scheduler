@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../contextos/AuthContext';
+import { NotificacaoPunicoes } from '../componentes/NotificacaoPunicoes';
 
 const PAPEIS_ADMIN_GLOBAL = ['SYSADMIN', 'OPERADOR', 'AUDITOR'];
 const PAPEIS_PUNICOES = ['SYSADMIN', 'OPERADOR'];
@@ -48,6 +49,8 @@ export function AppLayout() {
             Sair
           </button>
         </header>
+
+        <NotificacaoPunicoes />
 
         <main className="app-main">
           <Outlet />

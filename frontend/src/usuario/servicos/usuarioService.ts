@@ -4,6 +4,7 @@ import type {
   PerfilUsuario,
   RegistrarUsuarioRequest,
   TokenResponse,
+  PunicaoUsuarioResponse,
 } from '../tipos/usuario.types';
 
 export const usuarioService = {
@@ -19,6 +20,11 @@ export const usuarioService = {
 
   async buscarMeuPerfil(): Promise<PerfilUsuario> {
     const { data } = await httpClient.get<PerfilUsuario>('/usuarios/me');
+    return data;
+  },
+
+  async buscarMinhasPunicoes(): Promise<PunicaoUsuarioResponse[]> {
+    const { data } = await httpClient.get<PunicaoUsuarioResponse[]>('/usuarios/me/punicoes');
     return data;
   },
 };

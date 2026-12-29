@@ -1,5 +1,7 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.punicao.PunicaoService;
+import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.PunicaoResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.UsuarioResumoResponse;
 import lombok.RequiredArgsConstructor;
@@ -13,16 +15,32 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/usuarios")
 @RequiredArgsConstructor
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final PunicaoService punicaoService;
 
     @GetMapping("/me")
     public ResponseEntity<PerfilUsuarioResponse> meuPerfil(@AuthenticationPrincipal Usuario usuario) {
         return ResponseEntity.ok(usuarioService.buscarPerfil(usuario));
+    }
+
+    /**
+     * Punicoes do proprio usuario autenticado (ativas e historicas). O escopo e
+     * sempre definido pelo principal da requisicao, portanto nenhum usuario
+     * consegue consultar as punicoes de outro.
+     */
+    @GetMapping("/me/punicoes")
+    public ResponseEntity<List<PunicaoResponse>> minhasPunicoes(@AuthenticationPrincipal Usuario usuario) {
+        List<PunicaoResponse> punicoes = punicaoService.listarPunicoesDoUsuario(usuario.getId()).stream()
+                .map(PunicaoResponse::de)
+                .toList();
+        return ResponseEntity.ok(punicoes);
     }
 
     @GetMapping("/buscar")

@@ -227,6 +227,50 @@ body {
   margin: 0 auto;
 }
 
+.notificacao-punicoes {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin: 0.75rem 1.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--cor-aviso-borda);
+  border-radius: var(--raio-md);
+  background: var(--cor-aviso-bg);
+  color: var(--cor-aviso-texto);
+  box-shadow: var(--sombra-card);
+}
+
+.notificacao-punicoes-conteudo {
+  display: grid;
+  gap: 0.45rem;
+  flex: 1;
+}
+
+.notificacao-punicao-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+
+  strong {
+    flex-basis: 100%;
+  }
+}
+
+.notificacao-punicoes-fechar {
+  border: 0;
+  background: transparent;
+  color: var(--cor-aviso-texto);
+  cursor: pointer;
+  font-size: 1.35rem;
+  line-height: 1;
+  padding: 0.1rem;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--sombra-foco);
+  }
+}
+
 // ==========================================
 // Telas de Autenticação & Painel
 // ==========================================

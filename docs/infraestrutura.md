@@ -37,6 +37,15 @@ Stack completa de estabilidade/staging com 3 serviços:
 * **`back`:** buildado de `../../backend` (`backend/Dockerfile`), perfil padrão `docker` (`SPRING_PROFILES_ACTIVE=docker`), depende do `db` saudável, conecta via `DB_HOST=db` e expõe `${BACK_PORT:-8080}:8080`.
 * **`front`:** buildado de `../../frontend` (`frontend/Dockerfile`) com argumento de build `VITE_API_URL`, depende de `back` e expõe `${FRONT_PORT:-3000}:80` via Nginx com fallback SPA.
 
+Dentro de `infra-stab`, promova um usuário já existente com o comando abaixo (executa o mesmo JAR sem iniciar o servidor web):
+
+```bash
+docker compose -f infra/infra-stab/docker-compose.yml exec back \
+  java -jar app.jar --spring.main.web-application-type=none --promote-admin=admin@exemplo.com
+```
+
+O comando é idempotente, normaliza o e-mail e sai com código `1` se o usuário não existir. Sem `--promote-admin`, o `ApplicationRunner` não faz nada e o backend inicia normalmente.
+
 Variáveis disponíveis em `infra/infra-stab/.env.example` (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `BACK_PORT`, `FRONT_PORT`, `VITE_API_URL`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`, `SPRING_PROFILES_ACTIVE`). Copie para `.env` antes de subir, se necessário:
 
 ```bash
