@@ -62,7 +62,6 @@ Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços
 | `GET` | `/usuarios/me` | Perfil do usuário autenticado |
 | `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
 | `GET` | `/usuarios/me/punicoes` | Lista as punições ativas e históricas do usuário autenticado, todas escopadas pelo próprio `Usuario` principal; inclui tipo, restrição, motivo, `ativa`, `criadoEm` e `expiraEm` |
-| `GET` | `/usuarios/me/punicoes` | Lista todas as punições do usuário autenticado (ativas e históricas), escopadas pelo principal do JWT; inclui tipo, restrição, motivo, status `ativa`, criação e expiração |
 | `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |
 
 ### Organizações, membros e convites

@@ -33,8 +33,8 @@ frontend/
 * `AuthProvider` (em `comum/contextos/AuthContext.tsx`) guarda o usuário autenticado (`PerfilUsuario`), expõe `login`, `logout`, `estaAutenticado` e `carregando`. Ao iniciar, se houver token válido em `localStorage`, busca o perfil via `GET /usuarios/me`; em falha, limpa a sessão.
 * `sessaoStorage` (`comum/api/httpClient.ts`) persiste token e expiração em `localStorage` (`scheduler.auth.token`, `scheduler.auth.expiraEm`), descartando tokens expirados.
 * `httpClient` (Axios) usa `baseURL = VITE_API_URL ?? http://localhost:8080` e injeta `Authorization: Bearer <token>` em cada requisição.
-* `extrairErroApi` (`comum/api/problemDetail.ts`) normaliza respostas RFC 7807 (`detail`/`title`/`erros`)
-* `usuarioService.buscarMinhasPunicoes()` consulta `GET /usuarios/me/punicoes`. `NotificacaoPunicoes` (renderizada apenas dentro de `AppLayout`) filtra registros com `ativa === true`, mostra tipo/restrição/motivo/expiração em banner dismissível usando os tokens `--cor-aviso-*`, e captura erros silenciosamente sem bloquear a navegação. e falhas de conexão para exibição nas telas.
+* `extrairErroApi` (`comum/api/problemDetail.ts`) normaliza respostas RFC 7807 (`detail`/`title`/`erros`) e falhas de conexão para exibição nas telas.
+* `usuarioService.buscarMinhasPunicoes()` consulta `GET /usuarios/me/punicoes`. `NotificacaoPunicoes` (renderizada apenas dentro de `AppLayout`) filtra registros com `ativa === true`, mostra tipo/restrição/motivo/expiração em banner dismissível usando os tokens `--cor-aviso-*`, e captura erros silenciosamente sem bloquear a navegação.
 
 ## Rotas, guards e layouts
 
