@@ -8,7 +8,7 @@ Pacotes organizados por domínio (*package by feature* — ver ADR 0001), sob `i
 
 | Pacote | Conteúdo |
 |--------|----------|
-| `comum` | Infraestrutura transversal: `config/OpenApiConfig` (Swagger apenas no perfil `dev`), `excecao/GlobalExceptionHandler` + `NegocioException` (RFC 7807 / `ProblemDetail`), `seguranca/JwtService`, `JwtAuthFilter` e `SecurityConfig`. |
+| `comum` | Infraestrutura transversal: `config/OpenApiConfig` (Swagger apenas no perfil `dev`), `excecao/GlobalExceptionHandler` + `NegocioException` (RFC 7807 / `ProblemDetail`), `seguranca/JwtService`, `JwtAuthFilter` e `SecurityConfig`, `cli/CliAdmin` (interpretador das opções de linha de comando e guia de uso) e `cli/CliAdminExecutor` (execução idempotente de promoção/revogação de `SYSADMIN`). |
 | `usuario` | `Usuario`, `UsuarioRepository`, `UsuarioService`, `AuthController` (`/auth`), `UsuarioController` (`/usuarios`), `AdminUsuarioController` (`/admin/usuarios`), `UsuarioCicloVidaScheduler`, enums `PapelGlobal` e `StatusUsuario`, DTOs (`dto/AuthDtos`) e exceções próprias. |
 | `organizacao` | `Organizacao`, `MembroOrganizacao`, `ConviteOrganizacao`, `AuditoriaOrganizacao` e repositórios; `OrganizacaoService`; controllers `OrganizacaoController` (`/organizacoes`), `ConviteController` (`/convites`) e `AdminOrganizacaoController` (`/admin/organizacoes`); `OrganizacaoCicloVidaScheduler`; eventos `evento/OrganizacaoEvento` + `AuditoriaOrganizacaoListener` (persistem auditoria de forma imutável); DTOs (`dto/OrganizacaoDtos`), enums `PapelOrganizacao`, `StatusOrganizacao`, `StatusConvite`, `TipoAcaoAuditoria` e exceções. |
 | `punicao` | `Punicao`, `PunicaoRepository`, `PunicaoService`, `AdminPunicaoController` (`/admin/punicoes`), enums `TipoAlvoPunicao`, `TipoPunicao`, `RestricaoFuncional`, DTOs e exceções. |
@@ -51,6 +51,16 @@ Além do filtro central do `SecurityConfig`, os serviços mantêm regras de dom�
 ## Autorização centralizada e verificações redundantes
 
 Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` primeiro, depois `/admin/organizacoes/**`, `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**`.
+
+## CLI administrativa (`SchedulerApplication.main`)
+
+A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue um de três caminhos:
+
+1. **Ajuda** (`-h` ou `--help` como argumento exato): `CliAdmin.imprimirAjuda` grava o guia de uso em `stdout` e o método retorna — código de saída `0`, **sem** inicializar o contexto Spring, conectar ao banco ou abrir porta.
+2. **Comando administrativo** (`--promote-admin=<email>`, `--demote-admin=<email>` ou o alias `--remove-admin=<email>`): `SchedulerApplication.executarModoCli` inicia o contexto via `new SpringApplicationBuilder(SchedulerApplication.class).web(WebApplicationType.NONE).run(args)` — portanto **sem servidor web embutido** (a porta `server.port` não é vinculada, evitando conflito com uma API já em execução) —, obtém o bean `CliAdminExecutor`, executa a ação, fecha o contexto de forma limpa (`finally`) e devolve `System.exit(0|1)`.
+3. **Sem opção administrativa**: `SpringApplication.run(...)` — a subida web normal permanece inalterada.
+
+`CliAdmin.interpretar` aceita as formas `--flag=<email>` e `--flag <email>`, ignora opções não administrativas (ex.: `--server.port=0`) e lança `IllegalArgumentException` quando há mais de uma opção administrativa na mesma invocação (tratada como erro de uso, código `1`). `CliAdminExecutor` normaliza o e-mail (trim + minúsculas), ignora usuários `EXCLUIDO`, é idempotente (não grava quando o usuário já possui/não possui o papel desejado) e preserva o papel base `USUARIO` (`Usuario.removerPapelGlobal` recusa removê-lo). Códigos de saída: `0` para sucesso/idempotência e `1` para usuário inexistente, e-mail ausente/inválido, conflito de comandos ou falha ao iniciar o contexto. Um wrapper POSIX (`backend/scripts/scheduler-cli.sh`, copiado para `/app/scheduler-cli.sh` no `Dockerfile`) localiza/empacota o JAR e repassa os argumentos.
 
 ## Endpoints implementados
 

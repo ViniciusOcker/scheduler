@@ -37,14 +37,20 @@ Stack completa de estabilidade/staging com 3 serviços:
 * **`back`:** buildado de `../../backend` (`backend/Dockerfile`), perfil padrão `docker` (`SPRING_PROFILES_ACTIVE=docker`), depende do `db` saudável, conecta via `DB_HOST=db` e expõe `${BACK_PORT:-8080}:8080`.
 * **`front`:** buildado de `../../frontend` (`frontend/Dockerfile`) com argumento de build `VITE_API_URL`, depende de `back` e expõe `${FRONT_PORT:-3000}:80` via Nginx com fallback SPA.
 
-Dentro de `infra-stab`, promova um usuário já existente com o comando abaixo (executa o mesmo JAR sem iniciar o servidor web):
+Dentro de `infra-stab`, gerencie o papel `SYSADMIN` de usuários existentes pela CLI administrativa. A aplicação detecta as opções em `SchedulerApplication.main` e sobe o contexto com `WebApplicationType.NONE` — sem iniciar o servidor web nem vincular a porta 8080 —, então os comandos podem ser executados com a API já rodando no contêiner:
 
 ```bash
+# guia de uso (não inicializa o Spring nem conecta ao banco; código de saída 0)
+docker compose -f infra/infra-stab/docker-compose.yml exec back /app/scheduler-cli.sh --help
+
+# conceder / revogar SYSADMIN (idempotentes; código 1 se o usuário não existir)
 docker compose -f infra/infra-stab/docker-compose.yml exec back \
-  java -jar app.jar --spring.main.web-application-type=none --promote-admin=admin@exemplo.com
+  /app/scheduler-cli.sh --promote-admin=admin@exemplo.com
+docker compose -f infra/infra-stab/docker-compose.yml exec back \
+  /app/scheduler-cli.sh --demote-admin=admin@exemplo.com   # alias: --remove-admin
 ```
 
-O comando é idempotente, normaliza o e-mail e sai com código `1` se o usuário não existir. Sem `--promote-admin`, o `ApplicationRunner` não faz nada e o backend inicia normalmente.
+O e-mail é normalizado (trim + minúsculas) e usuários excluídos são ignorados. Sem opções administrativas, o backend inicia normalmente com o perfil `docker`.
 
 Variáveis disponíveis em `infra/infra-stab/.env.example` (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `BACK_PORT`, `FRONT_PORT`, `VITE_API_URL`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`, `SPRING_PROFILES_ACTIVE`). Copie para `.env` antes de subir, se necessário:
 
@@ -59,7 +65,7 @@ docker compose -f infra/infra-stab/docker-compose.yml ps
 Build multi-stage:
 
 1. **Build:** `eclipse-temurin:25-jdk-alpine`, Maven wrapper com cache de dependências (`dependency:go-offline`) e `./mvnw clean package -DskipTests`.
-2. **Runtime:** `eclipse-temurin:25-jre-alpine`, usuário não-root `spring`, `ENV SPRING_PROFILES_ACTIVE=docker` (perfil PostgreSQL por variáveis de ambiente, sobrescrevível em runtime), cópia do JAR e execução via `java -jar app.jar`, expondo a porta `8080`.
+2. **Runtime:** `eclipse-temurin:25-jre-alpine`, usuário não-root `spring`, `ENV SPRING_PROFILES_ACTIVE=docker` (perfil PostgreSQL por variáveis de ambiente, sobrescrevível em runtime), cópia do JAR (`/app/app.jar`) e do wrapper da CLI administrativa (`/app/scheduler-cli.sh`, originado de `backend/scripts/scheduler-cli.sh`), execução via `java -jar app.jar`, expondo a porta `8080`.
 
 ## `frontend/Dockerfile`
 

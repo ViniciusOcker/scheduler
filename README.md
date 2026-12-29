@@ -35,31 +35,42 @@ scheduler/
 
 Documentação detalhada da arquitetura em [`docs/README.md`](./docs/README.md).
 
-## Promoção segura de `SYSADMIN`
+## CLI administrativa (gestão de `SYSADMIN`)
 
-O backend inclui um `ApplicationRunner` acionado por `--promote-admin=<email>`. A operação é idempotente, normaliza o e-mail e falha com código de saída `1` quando o usuário não existe:
+O backend inclui uma CLI administrativa: `SchedulerApplication.main` inspeciona os argumentos antes de iniciar o Spring e, quando há opção administrativa, sobe o contexto com `WebApplicationType.NONE` — **o servidor web não é iniciado e a porta 8080 não é vinculada** —, executa a ação, encerra o contexto de forma limpa e devolve o código de saída.
+
+| Opção | Efeito |
+|-------|--------|
+| `-h`, `--help` | Imprime o guia de uso em `stdout` e encerra com código `0`, sem inicializar o Spring nem conectar ao banco |
+| `--promote-admin=<email>` | Concede `PapelGlobal.SYSADMIN` ao usuário (idempotente) |
+| `--demote-admin=<email>` | Revoga `PapelGlobal.SYSADMIN` do usuário (idempotente; alias: `--remove-admin=<email>`) |
+
+Códigos de saída: `0` quando a ação é concluída (ou o usuário já estava no estado desejado) e `1` quando o usuário não existe, o e-mail é ausente/inválido, há comandos conflitantes ou falha na inicialização. O e-mail é normalizado (trim + minúsculas), usuários excluídos são ignorados e o papel base `USUARIO` nunca é removido. Sem opções administrativas, a subida normal da API permanece inalterada.
+
+Localmente, usando o wrapper `backend/scripts/scheduler-cli.sh` (localiza o JAR em `target/` e o empacota caso não exista):
 
 ```bash
 cd backend
-./promover-admin.sh admin@exemplo.com
+./scripts/scheduler-cli.sh --help
+./scripts/scheduler-cli.sh --promote-admin=admin@exemplo.com
+./scripts/scheduler-cli.sh --demote-admin=admin@exemplo.com
 ```
 
-Também pode ser executado diretamente pelo JAR:
+Diretamente pelo JAR:
 
 ```bash
-java -jar backend/target/scheduler-*.jar \
-  --spring.main.web-application-type=none \
-  --promote-admin=admin@exemplo.com
+java -jar backend/target/scheduler-*.jar --promote-admin=admin@exemplo.com
 ```
 
-Dentro da stack `infra-stab`, o comando pode ser executado no contêiner do backend:
+Dentro da stack `infra-stab` (o wrapper é copiado para `/app/scheduler-cli.sh` na imagem do backend; a API em execução na porta 8080 não é afetada):
 
 ```bash
+docker compose -f infra/infra-stab/docker-compose.yml exec back /app/scheduler-cli.sh --help
 docker compose -f infra/infra-stab/docker-compose.yml exec back \
-  java -jar app.jar --spring.main.web-application-type=none --promote-admin=admin@exemplo.com
+  /app/scheduler-cli.sh --promote-admin=admin@exemplo.com
+docker compose -f infra/infra-stab/docker-compose.yml exec back \
+  java -jar /app/app.jar --demote-admin=admin@exemplo.com
 ```
-
-Sem `--promote-admin`, o runner não altera o banco e a inicialização normal da API continua usando o perfil configurado.
 
 ## Aviso de punições no frontend
 
