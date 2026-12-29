@@ -1,0 +1,123 @@
+# Arquitetura do Backend
+
+API REST em Java 25 / Spring Boot 4.2.1 com Spring Security stateless, JPA/Hibernate, PostgreSQL (runtime) e H2 em memória nos testes. Build via Maven (`mvnw`), Lombok e JaCoCo.
+
+## Organização de pacotes
+
+Pacotes organizados por domínio (*package by feature* — ver ADR 0001), sob `io.github.viniciusocker.scheduler`:
+
+| Pacote | Conteúdo |
+|--------|----------|
+| `comum` | Infraestrutura transversal: `config/OpenApiConfig` (Swagger apenas no perfil `dev`), `excecao/GlobalExceptionHandler` + `NegocioException` (RFC 7807 / `ProblemDetail`), `seguranca/JwtService`, `JwtAuthFilter` e `SecurityConfig`. |
+| `usuario` | `Usuario`, `UsuarioRepository`, `UsuarioService`, `AuthController` (`/auth`), `UsuarioController` (`/usuarios`), `AdminUsuarioController` (`/admin/usuarios`), `UsuarioCicloVidaScheduler`, enums `PapelGlobal` e `StatusUsuario`, DTOs (`dto/AuthDtos`) e exceções próprias. |
+| `organizacao` | `Organizacao`, `MembroOrganizacao`, `ConviteOrganizacao`, `AuditoriaOrganizacao` e repositórios; `OrganizacaoService`; controllers `OrganizacaoController` (`/organizacoes`), `ConviteController` (`/convites`) e `AdminOrganizacaoController` (`/admin/organizacoes`); `OrganizacaoCicloVidaScheduler`; eventos `evento/OrganizacaoEvento` + `AuditoriaOrganizacaoListener` (persistem auditoria de forma imutável); DTOs (`dto/OrganizacaoDtos`), enums `PapelOrganizacao`, `StatusOrganizacao`, `StatusConvite`, `TipoAcaoAuditoria` e exceções. |
+| `punicao` | `Punicao`, `PunicaoRepository`, `PunicaoService`, `AdminPunicaoController` (`/admin/punicoes`), enums `TipoAlvoPunicao`, `TipoPunicao`, `RestricaoFuncional`, DTOs e exceções. |
+| `sistema` | `AdminSistemaController` (`/admin/sistema`), `CheckSystemService` (saúde da API/banco, uptime e estatísticas globais) e DTOs (`dto/SistemaDtos`). |
+
+Nomes de domínio em português sem acento; sufixos técnicos em inglês (ver ADR 0002).
+
+## Autenticação JWT
+
+* **Geração:** `JwtService` assina tokens HS256 (biblioteca JJWT 0.12.6) com `subject = UUID do usuário`, claim `papeis` (papéis globais) e expiração configurável em `security.jwt.expiration-seconds` (padrão 14400s / 4h; aceita entre 3600s e 14400s). A chave `security.jwt.secret-key` deve ter entre 32 e 128 bytes; se ausente, gera chave aleatória em memória.
+* **Login:** `UsuarioService.autenticar` normaliza o e-mail, busca usuário não excluído, valida senha com BCrypt, registra login/atividade (`ultimoLoginEm`, `ultimaAtividadeEm`, reativa `INATIVO` para `ATIVO`) e retorna `TokenResponse(token, tipo="Bearer", expiraEmSegundos)`.
+* **Validação:** `JwtAuthFilter` (registrado antes de `UsernamePasswordAuthenticationFilter`) extrai o token do header `Authorization: Bearer ...`, carrega o usuário pelo UUID, exige `status == ATIVO` e injeta no `SecurityContext` as authorities `ROLE_<PapelGlobal>`. Tokens inválidos/expirados são ignorados (segue sem autenticação).
+* **Senhas:** `BCryptPasswordEncoder` como bean em `SecurityConfig`.
+
+## Regras do `SecurityConfig`
+
+Sessões `STATELESS`, CSRF desabilitado, CORS aplicado a `/**` (origens em `security.cors.allowed-origins`, métodos `GET, POST, PUT, PATCH, DELETE, OPTIONS`, headers `Authorization, Content-Type`, header exposto `Location`).
+
+Ordem dos matchers (mais específico primeiro):
+
+| Matcher | Acesso |
+|---------|--------|
+| `POST /auth/registrar`, `POST /auth/login` | `permitAll` |
+| `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | `permitAll` somente quando `springdoc.swagger-ui.enabled=true` (perfil `dev`) |
+| `/admin/organizacoes/*/restaurar` | `SYSADMIN` ou `OPERADOR` |
+| `/admin/organizacoes/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
+| `/admin/usuarios/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
+| `/admin/punicoes/**` | `SYSADMIN` ou `OPERADOR` |
+| `/admin/sistema/**` | `SYSADMIN` |
+| Qualquer outra rota | autenticado (`anyRequest().authenticated()`) |
+
+Além do filtro, os controllers/serviços reforçam regras com verificações explícitas (ex.: `AdminPunicaoController` exige `OPERADOR`/`SYSADMIN` para escrita e `podeAuditarGlobalmente()` para consulta; `AdminSistemaController` exige `SYSADMIN`).
+
+### Papéis
+
+* **Globais (`PapelGlobal`):** `USUARIO` (papel base, não removível), `OPERADOR` (moderação/suporte, punições não permanentes e restauração de organizações), `AUDITOR` (leitura/auditoria global), `SYSADMIN` (acesso irrestrito, incluindo checksystem).
+* **Da organização (`PapelOrganizacao`):** `GERENCIA`, `SECRETARIA`, `ATENDENTE`; o dono (`Organizacao.dono`) é marcado separadamente por `ehDono` (o dono é cadastrado como membro com papel `GERENCIA`).
+
+## Endpoints implementados
+
+### Autenticação e usuários
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `POST` | `/auth/registrar` | Cadastra usuário (papel base `USUARIO`, status `ATIVO`); retorna `201` + `Location: /usuarios/{id}` |
+| `POST` | `/auth/login` | Autentica e retorna token JWT |
+| `GET` | `/usuarios/me` | Perfil do usuário autenticado |
+| `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
+| `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |
+
+### Organizações, membros e convites
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `POST` | `/organizacoes` | Cria organização (usuário vira dono e membro `GERENCIA`) |
+| `GET` | `/organizacoes/minhas` | Organizações ativas do usuário, paginadas, filtros `nome` e `papel` |
+| `GET` | `/organizacoes/{id}` | Detalhes para membro da organização |
+| `PATCH` | `/organizacoes/{id}/nome` | Renomeia (somente dono) |
+| `DELETE` | `/organizacoes/{id}` | Exclusão lógica com confirmação de senha (somente dono) |
+| `POST` | `/organizacoes/{id}/transferir-posse` | Transfere posse para membro com confirmação de senha (somente dono) |
+| `GET` | `/organizacoes/{id}/membros` | Membros paginados (membro ou admin global), filtros `termo` e `papel` |
+| `PATCH` | `/organizacoes/{id}/membros/{usuarioId}/papel` | Altera papel do membro (dono ou `GERENCIA`) |
+| `DELETE` | `/organizacoes/{id}/membros/{usuarioId}` | Remove membro (dono ou `GERENCIA`) |
+| `DELETE` | `/organizacoes/{id}/membros/me` | Sai da organização (não permitido ao dono) |
+| `GET` | `/organizacoes/{id}/auditoria` | Histórico de auditoria (dono/`GERENCIA` ou admin global) |
+| `POST` | `/organizacoes/{id}/convites` | Envia convite com validade de 7 dias (dono/`GERENCIA`) |
+| `GET` | `/organizacoes/{id}/convites` | Lista convites paginados, filtro `status` |
+| `DELETE` | `/organizacoes/{id}/convites/{conviteId}` | Cancela convite pendente |
+| `GET` | `/convites/me` | Convites pendentes do e-mail do usuário |
+| `POST` | `/convites/{conviteId}/aceitar` | Aceita convite e torna-se membro |
+| `POST` | `/convites/{conviteId}/recusar` | Recusa convite |
+| `GET` | `/admin/organizacoes` | Lista administrativa paginada, filtros `nome` e `status` |
+| `POST` | `/admin/organizacoes/{id}/restaurar` | Restaura organização excluída dentro de 30 dias (`OPERADOR`/`SYSADMIN`) |
+
+### Punições
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `POST` | `/admin/punicoes` | Aplica punição (`ADVERTENCIA`, `LIMITACAO`, `BLOQUEIO_TEMPORARIO`, `BLOQUEIO_PERMANENTE`) a `USUARIO` ou `ORGANIZACAO` |
+| `POST` | `/admin/punicoes/{id}/revogar` | Revoga punição ativa com motivo |
+| `GET` | `/admin/punicoes?tipoAlvo=...&alvoId=...` | Histórico de punições do alvo |
+
+Regras em `PunicaoService`: `LIMITACAO` exige `RestricaoFuncional` válida para o alvo e expiração futura; `BLOQUEIO_TEMPORARIO` exige expiração futura e é promovido a `BLOQUEIO_PERMANENTE` no 3º strike (contando bloqueios temporários e permanentes); `ADVERTENCIA`/`BLOQUEIO_PERMANENTE` não aceitam expiração. `validarPermissaoEscrita` e `validarRestricao` são chamadas por `OrganizacaoService` para bloquear criação de organização, aceite de convites, envio de convites e edição de dados da organização. Restrições de usuário: `CRIAR_ORGANIZACAO`, `ACEITAR_CONVITES`; de organização: `ENVIAR_CONVITES`, `EDITAR_DADOS_ORGANIZACAO`, `CRIAR_NOVOS_AGENDAMENTOS`.
+
+### Sistema
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/admin/sistema/check` | Status geral (`UP`/`DEGRADED`), timestamp, uptime em segundos, status/latência do banco e contagens de usuários/organizações por status |
+
+## Persistência (PostgreSQL)
+
+Esquema gerenciado por Hibernate (`ddl-auto: update` em `dev`/`docker`, `create-drop` em `test`). Tabelas mapeadas pelas entidades JPA:
+
+| Tabela | Colunas principais |
+|--------|--------------------|
+| `usuarios` | `id` (UUID), `nome`, `sobrenome`, `email`, `senha_hash`, `status` (`ATIVO`/`INATIVO`/`EXCLUIDO`), `ultimo_login_em`, `ultima_atividade_em`, `excluido_em`, `exclusao_fisica_prevista_para`, `criado_em`, `alterado_em`. Índices em `email` e `(status, ultima_atividade_em)`. |
+| `usuario_papeis_globais` | `usuario_id`, `papel` (`@ElementCollection`/`@CollectionTable`, `EAGER`). |
+| `organizacoes` | `id`, `nome`, `dono_id` (FK `usuarios`), `status` (`ATIVA`/`EXCLUIDA`), `ultima_atividade_em`, `excluida_em`, `exclusao_fisica_prevista_para`, `criado_em`, `alterado_em`. Índice em `(status, ultima_atividade_em)`. |
+| `membros_organizacao` | `id`, `organizacao_id`, `usuario_id`, `papel` (`PapelOrganizacao`), `criado_em`; unicidade `(organizacao_id, usuario_id)`. |
+| `convites_organizacao` | `id`, `organizacao_id`, `email_convidado`, `papel`, `convidado_por_id`, `status` (`PENDENTE`/`ACEITO`/`RECUSADO`/`CANCELADO`/`EXPIRADO`), `expira_em`, `criado_em`, `alterado_em`. Índice em `(email_convidado, status)`. |
+| `auditoria_organizacao` | `id`, `organizacao_id`, `ator_usuario_id`, `ator_nome_email`, `acao` (`TipoAcaoAuditoria`), `detalhes`, `criado_em`; registros imutáveis (`@PreUpdate` lança exceção). Índice em `(organizacao_id, criado_em)`. |
+| `punicoes` | `id`, `tipo_alvo`, `alvo_id`, `tipo`, `restricao`, `motivo`, `aplicado_por_id`, `expira_em`, `ativa`, `revogada_em`, `revogada_por_id`, `motivo_revogacao`, `criado_em`. Índice em `(tipo_alvo, alvo_id, ativa)`. |
+
+Consultas JPQL com filtros opcionais de texto usam `CAST(:param AS string)` para compatibilidade com parâmetros nulos.
+
+## Ciclo de vida e auditoria
+
+* **Auditoria:** `OrganizacaoService` publica `OrganizacaoEvento` e `AuditoriaOrganizacaoListener` persiste `AuditoriaOrganizacao` (ações: criação, renomeação, convite enviado/aceito/recusado/cancelado, membro saiu/removido, papel alterado, posse transferida, exclusão lógica, exclusão revertida).
+* **Exclusão lógica:** organizações e usuários excluídos recebem `exclusaoFisicaPrevistaPara = agora + 30 dias`; restauração de organização é feita por `OPERADOR`/`SYSADMIN` apenas dentro desse prazo.
+* **Schedulers:** `OrganizacaoCicloVidaScheduler` inativa/exclui organizações sem atividade há 180 dias (cron `0 0 3 * * *`), executa purga física após o prazo de 30 dias (`0 30 3 * * *`) removendo auditoria, convites, membros e organização; `UsuarioCicloVidaScheduler` inativa usuários `ATIVO` sem atividade há 180 dias (`0 0 2 * * *`) e remove usuários `EXCLUIDO` após o prazo (`0 30 2 * * *`). Observação: `@EnableScheduling` não está presente em `SchedulerApplication`, portanto os métodos `@Scheduled` só são executados se o agendamento for habilitado (ou invocados diretamente).
+
+## Erros e OpenAPI
+
+* `GlobalExceptionHandler` retorna `ProblemDetail` (RFC 7807) com `type`, `title`, `status`, `detail`, `timestamp` e mapa `erros` para validação; mapeia `409` (e-mail cadastrado), `401` (credenciais), `403` (inativo/bloqueado, permissão negada, alvo punido), `404` (organização não encontrada), `400` (validação/JSON inválido), `422` (regras de negócio) e `500` genérico.
+* `OpenApiConfig` (perfil `dev`) define título `Scheduler API`, versão `0.1.0-SNAPSHOT` e esquema Bearer JWT (`bearerAuth`). Swagger UI em `/swagger-ui.html` e OpenAPI JSON em `/v3/api-docs`, desabilitados por padrão nos demais perfis.

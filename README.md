@@ -6,8 +6,9 @@ Sistema multi-tenant de gestão de agendamentos e disponibilidade operacional. A
 
 ## Principais Funcionalidades
 
-- **Autenticação e Perfil:** Cadastro e acesso de usuários via e-mail e senha com sessões JWT stateless (janela de 4 horas / 14400s), papéis globais (`USUARIO`, `AUDITOR`, `OPERADOR`, `SYSADMIN`), validação de status da conta (`ATIVO`, `EXCLUIDO`) e respostas de erro padronizadas (RFC 7807 / `ProblemDetail`).
-- **Gestão de Organizações (Multi-tenant):** Criação e administração de organizações com controle de papéis internos (`GERENCIA`, `SECRETARIA` e `ATENDENTE`), transferência de posse e exclusão lógica com validação de senha, auditoria imutável de ações (`AuditoriaOrganizacao`), rotina agendada de inatividade/purga física (180 dias de inatividade + janela de 30 dias para restauração por `SYSADMIN`/`OPERADOR`) e fluxo de convites com validade de 7 dias. *(Em evolução: endpoints de busca paginada e gestão detalhada de membros)*
+- **Autenticação e Perfil:** Cadastro e acesso de usuários via e-mail e senha com sessões JWT stateless (janela de 4 horas / 14400s), papéis globais (`USUARIO`, `AUDITOR`, `OPERADOR`, `SYSADMIN`), validação de status da conta (`ATIVO`, `INATIVO`, `EXCLUIDO`) e respostas de erro padronizadas (RFC 7807 / `ProblemDetail`).
+- **Gestão de Organizações (Multi-tenant):** Criação e administração de organizações com controle de papéis internos (`GERENCIA`, `SECRETARIA` e `ATENDENTE`), busca paginada e gestão detalhada de membros, transferência de posse e exclusão lógica com validação de senha, auditoria imutável de ações (`AuditoriaOrganizacao`), rotinas agendadas de inatividade/purga física (180 dias de inatividade + janela de 30 dias para restauração por `SYSADMIN`/`OPERADOR`) e fluxo de convites com validade de 7 dias.
+- **Interface Web (React + TypeScript):** Login, cadastro, perfil, gestão de organizações, membros, convites, auditoria e painel de administração global (usuários, organizações, punições e status do sistema), com tema claro/escuro automático.
 - **Sistema de Punições e Moderação:** Aplicação e revogação de sanções administrativas para usuários e organizações (`ADVERTENCIA`, `LIMITACAO` com restrição funcional específica, `BLOQUEIO_TEMPORARIO` com regra de 3 strikes para promoção automática e `BLOQUEIO_PERMANENTE`), além de histórico completo para auditoria.
 - **Documentação Interativa (OpenAPI / Swagger):** Interface Swagger UI disponível exclusivamente no perfil `dev`, já configurada com autenticação Bearer JWT.
 - **Configuração Operacional (Gerência):**
@@ -26,12 +27,13 @@ O projeto está organizado como um monorepo dividido entre servidor, interface w
 ```text
 scheduler/
 ├── backend/    # API REST desenvolvida em Java 25 com Spring Boot, Spring Security, JPA e PostgreSQL
-├── frontend/   # Aplicação web cliente desenvolvida em React com TypeScript (em inicialização)
-├── docs/
-│   └── adr/    # Architecture Decision Records (registros de decisões técnicas do projeto)
-└── infra/      # Arquivos de infraestrutura e Docker Compose para ambiente de desenvolvimento
+├── frontend/   # Aplicação web cliente desenvolvida em React + TypeScript, Vite e SCSS
+├── docs/       # Arquitetura técnica e ADRs (docs/adr/)
+└── infra/      # Docker Compose para ambiente de desenvolvimento (back-dev/ e front-dev/)
 
 ```
+
+Documentação detalhada da arquitetura em [`docs/README.md`](./docs/README.md).
 
 ---
 
@@ -42,7 +44,14 @@ scheduler/
 Na raiz do repositório, suba o container do PostgreSQL utilizando o Docker Compose:
 
 ```bash
-docker compose -f infra/dev/docker-compose.yml up -d
+docker compose -f infra/back-dev/docker-compose.yml up -d
+
+```
+
+Para subir PostgreSQL + backend em container (perfil `docker`), use `infra/front-dev/docker-compose.yml`:
+
+```bash
+docker compose -f infra/front-dev/docker-compose.yml up -d
 
 ```
 
@@ -63,7 +72,20 @@ Com o perfil `dev` ativo, a documentação da API fica disponível em:
 
 *(Nos perfis `docker` e `test`, o Swagger é desabilitado por padrão.)*
 
-### 3. Testes e Cobertura
+### 3. Frontend (SPA)
+
+Acesse a pasta `frontend/`, configure `VITE_API_URL` (veja `.env.example`, padrão `http://localhost:8080`) e inicie o Vite:
+
+```bash
+cd frontend
+npm install
+npm run dev
+
+```
+
+Outros comandos: `npm run build`, `npm run lint` e `npm test` (Vitest).
+
+### 4. Testes e Cobertura
 
 Para executar os testes unitários, testes de integração e gerar o relatório de cobertura (JaCoCo):
 
@@ -71,6 +93,14 @@ Para executar os testes unitários, testes de integração e gerar o relatório 
 cd backend
 ./mvnw test
 # Relatório HTML disponível em: backend/target/site/jacoco/index.html
+
+```
+
+Para os testes do frontend:
+
+```bash
+cd frontend
+npm test
 
 ```
 
