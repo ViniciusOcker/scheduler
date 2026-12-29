@@ -282,6 +282,32 @@ public class OrganizacaoService {
     }
 
     /**
+     * Renomeacao pela administracao global (IAM embutido temporario). Diferente de
+     * {@link #alterarNome}: nao ha verificacao de dono (acao administrativa
+     * autorizada pelo {@code SecurityConfig} em {@code PATCH
+     * /admin/organizacoes/{id}}), mas a validacao de nome e a auditoria
+     * ({@code NOME_ALTERADO}) sao preservadas. Nao ha endpoint de exclusao de
+     * organizacoes por decisao de escopo.
+     */
+    @Transactional
+    public Organizacao renomearComoAdmin(UUID organizacaoId, String novoNome, Usuario admin) {
+        Organizacao org = buscarAtiva(organizacaoId);
+        String nomeAnterior = org.getNome();
+        String nomeLimpo = validarNome(novoNome);
+
+        org.alterarNome(nomeLimpo);
+        Organizacao salva = organizacaoRepository.save(org);
+
+        // Inicializa o proxy LAZY do dono dentro da transacao para o DTO
+        salva.getDono().getEmail();
+
+        publicarEvento(salva, admin, TipoAcaoAuditoria.NOME_ALTERADO,
+                "Nome alterado de '" + nomeAnterior + "' para '" + nomeLimpo
+                        + "' pela administracao global");
+        return salva;
+    }
+
+    /**
      * O acesso a esta listagem (SYSADMIN, OPERADOR ou AUDITOR) e garantido pelo
      * {@code SecurityConfig} em {@code GET /admin/organizacoes}.
      */

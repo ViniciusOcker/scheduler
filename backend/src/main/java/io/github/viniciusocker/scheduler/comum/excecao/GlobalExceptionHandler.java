@@ -9,6 +9,7 @@ import io.github.viniciusocker.scheduler.punicao.excecao.PunicaoInvalidaExceptio
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
 import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioInativoOuBloqueadoException;
+import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioNaoEncontradaException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -131,6 +132,16 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND,
                 "urn:scheduler:erro:notificacao-nao-encontrada",
                 "Notificacao nao encontrada",
+                ex.getMessage()
+        );
+    }
+
+    @ExceptionHandler(UsuarioNaoEncontradaException.class)
+    public ProblemDetail tratarUsuarioNaoEncontrado(UsuarioNaoEncontradaException ex) {
+        return criarProblemDetail(
+                HttpStatus.NOT_FOUND,
+                "urn:scheduler:erro:usuario-nao-encontrado",
+                "Usuario nao encontrado",
                 ex.getMessage()
         );
     }

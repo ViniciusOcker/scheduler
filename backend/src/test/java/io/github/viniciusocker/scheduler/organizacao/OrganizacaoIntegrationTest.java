@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.Set;
+import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -143,6 +144,55 @@ class OrganizacaoIntegrationTest {
         int inicio = json.indexOf(chave) + chave.length();
         int fim = json.indexOf("\"", inicio);
         return json.substring(inicio, fim);
+    }
+
+    @Test
+    @DisplayName("IAM admin: renomear organizacao como admin global (200 + auditoria), 404 e 400 validados")
+    void adminGlobalPodeRenomearOrganizacao() throws Exception {
+        MvcResult createRes = mockMvc.perform(post("/organizacoes")
+                        .header("Authorization", tokenDono)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "Clinica Original" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String orgId = extrairCampo(createRes.getResponse().getContentAsString(), "id");
+
+        // Admin global (SYSADMIN) renomeia sem ser dono/membro
+        mockMvc.perform(patch("/admin/organizacoes/" + orgId)
+                        .header("Authorization", tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "Clinica Renomeada" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Clinica Renomeada"));
+
+        // Auditoria registra a acao NOME_ALTERADO
+        mockMvc.perform(get("/organizacoes/" + orgId + "/auditoria")
+                        .header("Authorization", tokenAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.acao == 'NOME_ALTERADO')]").exists());
+
+        // Organizacao inexistente -> 404
+        mockMvc.perform(patch("/admin/organizacoes/" + UUID.randomUUID())
+                        .header("Authorization", tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "Qualquer" }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("urn:scheduler:erro:organizacao-nao-encontrada"));
+
+        // Nome invalido (curto) -> 400 de validacao
+        mockMvc.perform(patch("/admin/organizacoes/" + orgId)
+                        .header("Authorization", tokenAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "A" }
+                                """))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

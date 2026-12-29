@@ -21,6 +21,11 @@ export function AdminOrganizacoesPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
 
+  // IAM embutido (temporario): renomeacao de organizacao pela administracao
+  const [orgEmRenomeacao, setOrgEmRenomeacao] = useState<AdminOrganizacaoResponse | null>(null);
+  const [novoNomeOrg, setNovoNomeOrg] = useState('');
+  const [salvandoRenomeacao, setSalvandoRenomeacao] = useState(false);
+
   const podeOperar =
     usuario?.papeisGlobais?.some(
       (p) => p === 'SYSADMIN' || p === 'OPERADOR'
@@ -63,6 +68,35 @@ export function AdminOrganizacoesPage() {
       setErro(extrairErroApi(err).mensagem);
     } finally {
       setRestaurandoId(null);
+    }
+  }
+
+  function abrirRenomeacao(org: AdminOrganizacaoResponse) {
+    setOrgEmRenomeacao(org);
+    setNovoNomeOrg(org.nome);
+    setErro(null);
+    setSucesso(null);
+  }
+
+  async function handleRenomear(e: React.FormEvent) {
+    e.preventDefault();
+    if (!orgEmRenomeacao || !novoNomeOrg.trim()) return;
+
+    setSalvandoRenomeacao(true);
+    setErro(null);
+    setSucesso(null);
+    try {
+      await adminService.renomearOrganizacao(orgEmRenomeacao.id, {
+        nome: novoNomeOrg.trim(),
+      });
+      setSucesso('Organização renomeada com sucesso.');
+      setOrgEmRenomeacao(null);
+      setNovoNomeOrg('');
+      await carregar();
+    } catch (err) {
+      setErro(extrairErroApi(err).mensagem);
+    } finally {
+      setSalvandoRenomeacao(false);
     }
   }
 
@@ -179,6 +213,16 @@ export function AdminOrganizacoesPage() {
                   }}
                 >
                   <span className="badge-status">{org.status}</span>
+                  {podeOperar && org.status !== 'EXCLUIDA' && (
+                    <button
+                      type="button"
+                      className="btn-secundario"
+                      style={{ padding: '0.5rem 0.95rem' }}
+                      onClick={() => abrirRenomeacao(org)}
+                    >
+                      Renomear
+                    </button>
+                  )}
                   {podeOperar && (
                     <Link
                       to={`/admin/punicoes?tipoAlvo=ORGANIZACAO&alvoId=${org.id}`}
@@ -236,6 +280,61 @@ export function AdminOrganizacoesPage() {
             </div>
           )}
         </>
+      )}
+
+      {orgEmRenomeacao && (
+        <div
+          className="modal-overlay"
+          onClick={() => setOrgEmRenomeacao(null)}
+          role="presentation"
+        >
+          <div
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Renomear organização"
+          >
+            <h3 style={{ marginTop: 0 }}>Renomear organização</h3>
+            <p className="subtitulo" style={{ marginTop: 0 }}>
+              Alterando o nome de <strong>{orgEmRenomeacao.nome}</strong>. A ação é
+              auditada pela administração global.
+            </p>
+            <form onSubmit={handleRenomear}>
+              <div className="campo">
+                <label htmlFor="admin-org-renomear-nome">Novo nome</label>
+                <input
+                  id="admin-org-renomear-nome"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={150}
+                  value={novoNomeOrg}
+                  onChange={(e) => setNovoNomeOrg(e.target.value)}
+                  placeholder="Ex.: Clínica Vida"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn-secundario"
+                  onClick={() => setOrgEmRenomeacao(null)}
+                  disabled={salvandoRenomeacao}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primario"
+                  style={{ width: 'auto', marginTop: 0 }}
+                  disabled={salvandoRenomeacao || !novoNomeOrg.trim()}
+                >
+                  {salvandoRenomeacao ? 'Salvando...' : 'Salvar nome'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </section>
   );

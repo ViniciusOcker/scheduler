@@ -3,9 +3,13 @@ import type { PageResponse } from '../../comum/api/paginacao.types';
 import type {
   AdminUsuarioResponse,
   AplicarPunicaoRequest,
+  AtualizarUsuarioRequest,
+  CriarUsuarioRequest,
   FiltrosAdminUsuarios,
+  GerenciarPapeisRequest,
   PerdoarPunicaoRequest,
   PunicaoResponse,
+  RenomearOrganizacaoAdminRequest,
   RevogarPunicaoRequest,
   TipoAlvoPunicao,
   FiltrosAdminOrganizacoes,
@@ -27,6 +31,29 @@ export const adminService = {
 
     const { data } = await httpClient.get<PageResponse<AdminUsuarioResponse>>(
       `/admin/usuarios?${params.toString()}`
+    );
+    return data;
+  },
+
+  // --- IAM administrativo embutido (temporario — ver ADR/docs) ---
+
+  async criarUsuario(payload: CriarUsuarioRequest): Promise<AdminUsuarioResponse> {
+    const { data } = await httpClient.post<AdminUsuarioResponse>('/admin/usuarios', payload);
+    return data;
+  },
+
+  async atualizarUsuario(usuarioId: string, payload: AtualizarUsuarioRequest): Promise<AdminUsuarioResponse> {
+    const { data } = await httpClient.patch<AdminUsuarioResponse>(
+      `/admin/usuarios/${usuarioId}`,
+      payload
+    );
+    return data;
+  },
+
+  async gerenciarPapeisUsuario(usuarioId: string, payload: GerenciarPapeisRequest): Promise<AdminUsuarioResponse> {
+    const { data } = await httpClient.patch<AdminUsuarioResponse>(
+      `/admin/usuarios/${usuarioId}/papeis`,
+      payload
     );
     return data;
   },
@@ -95,6 +122,17 @@ export const adminService = {
   ): Promise<AdminOrganizacaoResponse> {
     const { data } = await httpClient.post<AdminOrganizacaoResponse>(
       `/admin/organizacoes/${organizacaoId}/restaurar`
+    );
+    return data;
+  },
+
+  async renomearOrganizacao(
+    organizacaoId: string,
+    payload: RenomearOrganizacaoAdminRequest
+  ): Promise<AdminOrganizacaoResponse> {
+    const { data } = await httpClient.patch<AdminOrganizacaoResponse>(
+      `/admin/organizacoes/${organizacaoId}`,
+      payload
     );
     return data;
   },

@@ -1,9 +1,11 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
+import io.github.viniciusocker.scheduler.usuario.dto.AdminUsuarioDtos.*;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
+import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioNaoEncontradaException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -281,5 +284,118 @@ class UsuarioServiceTest {
 
         assertEquals(1, resultado.getTotalElements());
         assertEquals("maria@exemplo.com", resultado.getContent().get(0).email());
+    }
+
+    // ------------------------------------------------- IAM administrativo (temporario)
+
+    @Test
+    @DisplayName("criarComoAdmin deve normalizar e-mail, codificar senha e incluir papel base USUARIO com papeis iniciais")
+    void criarComoAdminDeveCriarUsuarioComPapeisIniciais() {
+        when(passwordEncoder.encode("SenhaForte123")).thenReturn("hash-bcrypt");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PerfilUsuarioResponse criado = usuarioService.criarComoAdmin(new CriarUsuarioRequest(
+                "  Novo  ", "  Usuario  ", "  Novo@Exemplo.COM  ", "SenhaForte123",
+                Set.of(PapelGlobal.OPERADOR, PapelGlobal.USUARIO)));
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        Usuario salvo = captor.getValue();
+
+        assertEquals("Novo", salvo.getNome());
+        assertEquals("Usuario", salvo.getSobrenome());
+        assertEquals("novo@exemplo.com", salvo.getEmail());
+        assertEquals("hash-bcrypt", salvo.getSenhaHash());
+        assertTrue(salvo.getPapeisGlobais().contains(PapelGlobal.USUARIO));
+        assertTrue(salvo.getPapeisGlobais().contains(PapelGlobal.OPERADOR));
+        assertEquals(2, salvo.getPapeisGlobais().size());
+        assertEquals("novo@exemplo.com", criado.email());
+    }
+
+    @Test
+    @DisplayName("criarComoAdmin sem papeis iniciais deve criar apenas com o papel base USUARIO")
+    void criarComoAdminSemPapeisDeveManterApenasUsuarioBase() {
+        when(passwordEncoder.encode(anyString())).thenReturn("hash");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        usuarioService.criarComoAdmin(new CriarUsuarioRequest(
+                "Novo", "Usuario", "novo@exemplo.com", "SenhaForte123", null));
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        assertEquals(Set.of(PapelGlobal.USUARIO), captor.getValue().getPapeisGlobais());
+    }
+
+    @Test
+    @DisplayName("criarComoAdmin deve rejeitar e-mail ja cadastrado")
+    void criarComoAdminDeveRejeitarEmailDuplicado() {
+        when(usuarioRepository.existsByEmailAndStatusNot("duplicado@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(true);
+
+        assertThrows(EmailJaCadastradoException.class, () -> usuarioService.criarComoAdmin(
+                new CriarUsuarioRequest("Novo", "Usuario", "Duplicado@exemplo.com", "SenhaForte123", null)));
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    @DisplayName("atualizarComoAdmin deve atualizar apenas nome/sobrenome do usuario nao excluido")
+    void atualizarComoAdminDeveAtualizarDadosBasicos() {
+        UUID usuarioId = UUID.randomUUID();
+        Usuario usuario = Usuario.builder()
+                .id(usuarioId)
+                .nome("Antigo").sobrenome("Nome")
+                .email("antigo@exemplo.com").senhaHash("hash")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(new HashSet<>(Set.of(PapelGlobal.USUARIO)))
+                .build();
+        when(usuarioRepository.findByIdAndStatusNot(usuarioId, StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PerfilUsuarioResponse atualizado = usuarioService.atualizarComoAdmin(usuarioId,
+                new AtualizarUsuarioRequest("  Novo ", "  Sobrenome  "));
+
+        assertEquals("Novo", atualizado.nome());
+        assertEquals("Sobrenome", atualizado.sobrenome());
+        assertEquals("antigo@exemplo.com", atualizado.email());
+    }
+
+    @Test
+    @DisplayName("atualizarComoAdmin deve falhar quando o usuario nao existe ou esta excluido")
+    void atualizarComoAdminDeveFalharQuandoNaoExiste() {
+        when(usuarioRepository.findByIdAndStatusNot(any(), any())).thenReturn(Optional.empty());
+
+        assertThrows(UsuarioNaoEncontradaException.class, () -> usuarioService.atualizarComoAdmin(
+                UUID.randomUUID(), new AtualizarUsuarioRequest("Novo", "Usuario")));
+    }
+
+    @Test
+    @DisplayName("gerenciarPapeisComoAdmin deve substituir papeis mantendo o papel base USUARIO")
+    void gerenciarPapeisComoAdminDeveSubstituirPapeis() {
+        UUID usuarioId = UUID.randomUUID();
+        Usuario usuario = Usuario.builder()
+                .id(usuarioId)
+                .nome("Admin").sobrenome("Velho")
+                .email("admin@exemplo.com").senhaHash("hash")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(new HashSet<>(Set.of(PapelGlobal.USUARIO, PapelGlobal.OPERADOR, PapelGlobal.SYSADMIN)))
+                .build();
+        when(usuarioRepository.findByIdAndStatusNot(usuarioId, StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PerfilUsuarioResponse resultado = usuarioService.gerenciarPapeisComoAdmin(usuarioId,
+                new GerenciarPapeisRequest(Set.of(PapelGlobal.AUDITOR)));
+
+        assertEquals(Set.of(PapelGlobal.USUARIO, PapelGlobal.AUDITOR), resultado.papeisGlobais());
+    }
+
+    @Test
+    @DisplayName("gerenciarPapeisComoAdmin deve falhar quando o usuario nao existe")
+    void gerenciarPapeisComoAdminDeveFalharQuandoNaoExiste() {
+        when(usuarioRepository.findByIdAndStatusNot(any(), any())).thenReturn(Optional.empty());
+
+        assertThrows(UsuarioNaoEncontradaException.class, () -> usuarioService.gerenciarPapeisComoAdmin(
+                UUID.randomUUID(), new GerenciarPapeisRequest(Set.of(PapelGlobal.OPERADOR))));
     }
 }

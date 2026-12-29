@@ -1074,3 +1074,34 @@ body {
   width: auto;
   padding: 0.55rem 1.5rem;
 }
+
+// --- IAM administrativo embutido: grupos de papeis (checkboxes) ---
+
+.papeis-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem;
+}
+
+.papeis-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-sm);
+  background: var(--cor-superficie-elevada);
+  color: var(--cor-texto);
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  input[type='checkbox'] {
+    accent-color: var(--cor-primaria);
+    cursor: pointer;
+  }
+
+  &:has(input:checked) {
+    border-color: var(--cor-primaria);
+    background: var(--cor-primaria-suave);
+  }
+}

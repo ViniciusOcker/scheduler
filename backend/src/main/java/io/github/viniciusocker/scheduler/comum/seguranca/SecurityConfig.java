@@ -50,7 +50,15 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers("/admin/organizacoes/*/restaurar").hasAnyRole("SYSADMIN", "OPERADOR");
+                    // IAM embutido (temporario): renomeacao de organizacao sem AUDITOR
+                    auth.requestMatchers(HttpMethod.PATCH, "/admin/organizacoes/*").hasAnyRole("SYSADMIN", "OPERADOR");
                     auth.requestMatchers("/admin/organizacoes/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
+                    // IAM embutido (temporario): criacao/edicao de usuarios sem AUDITOR;
+                    // gestao de papeis globais restrita a SYSADMIN. Especificos antes
+                    // do wildcard /admin/usuarios/** (que mantem AUDITOR para leitura).
+                    auth.requestMatchers(HttpMethod.POST, "/admin/usuarios").hasAnyRole("SYSADMIN", "OPERADOR");
+                    auth.requestMatchers(HttpMethod.PATCH, "/admin/usuarios/*/papeis").hasRole("SYSADMIN");
+                    auth.requestMatchers(HttpMethod.PATCH, "/admin/usuarios/*").hasAnyRole("SYSADMIN", "OPERADOR");
                     auth.requestMatchers("/admin/usuarios/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
                     auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
                     auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");

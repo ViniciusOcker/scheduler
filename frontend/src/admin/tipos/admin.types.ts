@@ -13,6 +13,32 @@ export interface AdminUsuarioResponse {
   alteradoEm: string;
 }
 
+// ---------------------------------------------------------------------------
+// IAM administrativo embutido (temporario, ate o servico de autenticacao
+// dedicado). Sem operacoes de exclusao por decisao de escopo.
+// ---------------------------------------------------------------------------
+
+export interface CriarUsuarioRequest {
+  nome: string;
+  sobrenome: string;
+  email: string;
+  senha: string;
+  papeis?: PapelGlobal[] | null;
+}
+
+export interface AtualizarUsuarioRequest {
+  nome: string;
+  sobrenome: string;
+}
+
+export interface GerenciarPapeisRequest {
+  papeis: PapelGlobal[];
+}
+
+export interface RenomearOrganizacaoAdminRequest {
+  nome: string;
+}
+
 export interface FiltrosAdminUsuarios {
   termo?: string;
   status?: StatusUsuario | '';

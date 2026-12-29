@@ -36,7 +36,11 @@ Ordem dos matchers (mais específico primeiro):
 | `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs/**` | `permitAll` somente quando `springdoc.swagger-ui.enabled=true` (perfil `dev`) |
 | `/h2-console/**` | `permitAll` somente quando `spring.h2.console.enabled=true` (perfil `dev`) |
 | `/admin/organizacoes/*/restaurar` | `SYSADMIN` ou `OPERADOR` |
+| `PATCH /admin/organizacoes/*` | `SYSADMIN` ou `OPERADOR` (renomeação do IAM embutido; `AUDITOR` de fora) |
 | `/admin/organizacoes/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
+| `POST /admin/usuarios` | `SYSADMIN` ou `OPERADOR` (criação do IAM embutido) |
+| `PATCH /admin/usuarios/*/papeis` | somente `SYSADMIN` (gestão de papéis globais) |
+| `PATCH /admin/usuarios/*` | `SYSADMIN` ou `OPERADOR` (dados básicos) |
 | `/admin/usuarios/**` | `SYSADMIN`, `OPERADOR` ou `AUDITOR` |
 | `/admin/punicoes/**` | `SYSADMIN` ou `OPERADOR` |
 | `/admin/sistema/**` | `SYSADMIN` |
@@ -51,7 +55,7 @@ Além do filtro central do `SecurityConfig`, os serviços mantêm regras de dom�
 
 ## Autorização centralizada e verificações redundantes
 
-Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` primeiro, depois `/admin/organizacoes/**`, `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**` (o wildcard de `/admin/punicoes/**` cobre também `POST /admin/punicoes/{id}/perdoar`).
+Os papéis globais são validados pelo `SecurityConfig`; controllers e serviços não devem repetir checagens como `isSysAdmin`, `isOperadorOuSuperior` ou `podeAuditarGlobalmente` para rotas já cobertas por matchers. Regras de domínio continuam localmente: dono/membro de organização, senha atual, papel interno e escopo de convite. Para as rotas administrativas, a ordem é sempre específica antes de wildcard: `POST /admin/organizacoes/*/restaurar` e `PATCH /admin/organizacoes/*` primeiro, depois `/admin/organizacoes/**`; em seguida `POST /admin/usuarios`, `PATCH /admin/usuarios/*/papeis` (somente `SYSADMIN`) e `PATCH /admin/usuarios/*`, depois `/admin/usuarios/**`, `/admin/punicoes/**` e `/admin/sistema/**` (o wildcard de `/admin/punicoes/**` cobre também `POST /admin/punicoes/{id}/perdoar`). O IAM embutido de usuários/organizações é **temporário** (sem endpoints de exclusão) até a chegada do serviço de autenticação dedicado — ver README.
 
 ### Enforcement de punições ativas (`FiltroBloqueioPunicoesFilter`)
 
@@ -84,6 +88,9 @@ A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue u
 | `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
 | `GET` | `/usuarios/me/punicoes` | `HistoricoPunicoesResponse`: contagem de `strikes` + punições ativas/históricas do usuário autenticado (tipo, restrição, motivo, `ativa`, `status` `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação), escopadas pelo próprio `Usuario` principal |
 | `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |
+| `POST` | `/admin/usuarios` | IAM embutido (temporário): cria usuário com senha inicial e papéis opcionais (`SYSADMIN`/`OPERADOR`); `409` para e-mail duplicado |
+| `PATCH` | `/admin/usuarios/{id}` | IAM embutido (temporário): atualiza nome/sobrenome (`SYSADMIN`/`OPERADOR`); `404` se não existir |
+| `PATCH` | `/admin/usuarios/{id}/papeis` | IAM embutido (temporário): substitui os papéis globais mantendo `USUARIO` (somente `SYSADMIN`); vale a partir do próximo login |
 
 ### Organizações, membros e convites
 | Método | Rota | Descrição |
@@ -107,6 +114,7 @@ A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue u
 | `POST` | `/convites/{conviteId}/recusar` | Recusa convite |
 | `GET` | `/admin/organizacoes` | Lista administrativa paginada, filtros `nome` e `status` |
 | `POST` | `/admin/organizacoes/{id}/restaurar` | Restaura organização excluída dentro de 30 dias (`OPERADOR`/`SYSADMIN`) |
+| `PATCH` | `/admin/organizacoes/{id}` | IAM embutido (temporário): renomeia a organização com auditoria `NOME_ALTERADO` (`SYSADMIN`/`OPERADOR`); `404` se não existir |
 
 ### Punições
 | Método | Rota | Descrição |

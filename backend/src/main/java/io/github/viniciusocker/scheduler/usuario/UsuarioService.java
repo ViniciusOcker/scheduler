@@ -1,6 +1,7 @@
 package io.github.viniciusocker.scheduler.usuario;
 
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
+import io.github.viniciusocker.scheduler.usuario.dto.AdminUsuarioDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.LoginRequest;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
@@ -8,6 +9,7 @@ import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.RegistrarUsuarioRe
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.TokenResponse;
 import io.github.viniciusocker.scheduler.usuario.excecao.CredenciaisInvalidasException;
 import io.github.viniciusocker.scheduler.usuario.excecao.EmailJaCadastradoException;
+import io.github.viniciusocker.scheduler.usuario.excecao.UsuarioNaoEncontradaException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,7 +17,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -89,6 +94,69 @@ public class UsuarioService {
             Pageable pageable) {
         return usuarioRepository.buscarComoAdmin(normalizarTermoBusca(termo), status, papel, pageable)
                 .map(PerfilUsuarioResponse::de);
+    }
+
+    // ---------------------------------------------------------------------
+    // IAM administrativo embutido (temporario — ate a substituicao por um
+    // servico de autenticacao dedicado). A autorizacao por papel global e
+    // exclusivamente do SecurityConfig; aqui ficam apenas as regras de dominio.
+    // Nao ha operacao de exclusao de usuarios por decisao de escopo (IAM
+    // minimo). Nao ha schema novo: nenhuma alteracao de entidade/coluna.
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cria usuario pela administracao global, reutilizando a normalizacao de
+     * e-mail, a validacao de duplicidade e a codificacao BCrypt do fluxo publico
+     * de registro. Os papeis iniciais sao opcionais; o papel base {@code USUARIO}
+     * e sempre incluido.
+     */
+    @Transactional
+    public PerfilUsuarioResponse criarComoAdmin(AdminUsuarioDtos.CriarUsuarioRequest request) {
+        String emailNormalizado = normalizarEmail(request.email());
+
+        if (usuarioRepository.existsByEmailAndStatusNot(emailNormalizado, StatusUsuario.EXCLUIDO)) {
+            throw new EmailJaCadastradoException(emailNormalizado);
+        }
+
+        Set<PapelGlobal> papeis = new HashSet<>();
+        papeis.add(PapelGlobal.USUARIO);
+        if (request.papeis() != null) {
+            papeis.addAll(request.papeis());
+        }
+
+        Usuario usuario = Usuario.builder()
+                .nome(request.nome().trim())
+                .sobrenome(request.sobrenome().trim())
+                .email(emailNormalizado)
+                .senhaHash(passwordEncoder.encode(request.senha()))
+                .papeisGlobais(papeis)
+                .build();
+
+        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+    }
+
+    /** Atualiza apenas os dados basicos de perfil (nome/sobrenome). */
+    @Transactional
+    public PerfilUsuarioResponse atualizarComoAdmin(UUID usuarioId, AdminUsuarioDtos.AtualizarUsuarioRequest request) {
+        Usuario usuario = buscarNaoExcluido(usuarioId);
+        usuario.atualizarDadosBasicos(request.nome().trim(), request.sobrenome().trim());
+        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * Substitui os papeis globais do usuario (o papel base {@code USUARIO} e sempre
+     * mantido). Os novos papeis passam a valer nos proximos logins/tokens emitidos.
+     */
+    @Transactional
+    public PerfilUsuarioResponse gerenciarPapeisComoAdmin(UUID usuarioId, AdminUsuarioDtos.GerenciarPapeisRequest request) {
+        Usuario usuario = buscarNaoExcluido(usuarioId);
+        usuario.substituirPapeisGlobais(request.papeis());
+        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+    }
+
+    private Usuario buscarNaoExcluido(UUID usuarioId) {
+        return usuarioRepository.findByIdAndStatusNot(usuarioId, StatusUsuario.EXCLUIDO)
+                .orElseThrow(() -> new UsuarioNaoEncontradaException("Usuario nao encontrado."));
     }
 
     private String normalizarTermoBusca(String termo) {
