@@ -76,10 +76,30 @@ Build multi-stage:
 
 ## Perfis de configuração do backend
 
-| Perfil | Banco | DDL | Swagger/OpenAPI | H2 Console |
-|--------|-------|-----|------------------|------------|
-| `dev` (padrão) | H2 em memória (`scheduler_dev`, `MODE=PostgreSQL`) | `update` | habilitado (`/swagger-ui.html`, `/v3/api-docs`) | habilitado (`/h2-console`) |
-| `docker` | PostgreSQL via variáveis de ambiente (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) | `update` | desabilitado | desabilitado |
-| `test` | H2 em memória (`scheduler_test`, `MODE=PostgreSQL`) | `create-drop` | desabilitado | desabilitado |
+| Perfil | Banco | Schema (Liquibase + Hibernate) | Swagger/OpenAPI | H2 Console |
+|--------|-------|--------------------------------|------------------|------------|
+| `dev` (padrão) | H2 em memória (`scheduler_dev`, `MODE=PostgreSQL`) | changelog aplicado na subida; `ddl-auto=validate` | habilitado (`/swagger-ui.html`, `/v3/api-docs`) | habilitado (`/h2-console`) |
+| `docker` | PostgreSQL via variáveis de ambiente (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) | changelog aplicado na subida; `ddl-auto=validate` | desabilitado | desabilitado |
+| `test` | H2 em memória (`scheduler_test`, `MODE=PostgreSQL`) | changelog aplicado do zero por execução de testes; `ddl-auto=validate` | desabilitado | desabilitado |
 
-O perfil `test` é ativado automaticamente nos testes automatizados via `maven-surefire-plugin` (`spring.profiles.active=test`) e também existe em `application-test.yaml`. JWT configurado em `application.yaml` (`security.jwt.secret-key` via `JWT_SECRET`, expiração de 14400s) e CORS via `CORS_ALLOWED_ORIGINS`.
+O schema é gerenciado exclusivamente pelo Liquibase (changelog mestre em `backend/src/main/resources/db/changelog/db.changelog-master.yaml`, baseline V1 em `v1_baseline.yaml`); o Hibernate apenas valida entidade × schema (`ddl-auto=validate`) e nunca cria/altera tabelas — ver ADR 0005. O perfil `test` é ativado automaticamente nos testes automatizados via `maven-surefire-plugin` (`spring.profiles.active=test`) e também existe em `application-test.yaml`. JWT configurado em `application.yaml` (`security.jwt.secret-key` via `JWT_SECRET`, expiração de 14400s) e CORS via `CORS_ALLOWED_ORIGINS`.
+
+### Bancos existentes do `infra-stab` (migração para o Liquibase)
+
+O volume `scheduler_pgdata_stab` de instalações antigas contém schema criado por `ddl-auto: update` e **sem** a tabela `DATABASECHANGELOG`. Ao subir a versão com Liquibase, o baseline tentaria recriar tabelas existentes. Opções:
+
+* **Resetar o volume (dados descartáveis):** `docker compose -f infra/infra-stab/docker-compose.yml down -v && docker compose -f infra/infra-stab/docker-compose.yml up -d --build` — o baseline é aplicado do zero na primeira subida.
+* **Preservar os dados (`changelogSync`):** marcar o baseline como aplicado sem executar DDL. A partir da raiz do repositório, com o JAR já empacotado (`cd backend && ./mvnw -q package -DskipTests`):
+
+  ```bash
+  mkdir -p /tmp/scheduler-lb && cd backend/target && \
+    unzip -q -o scheduler-*.jar 'BOOT-INF/*' -d /tmp/scheduler-lb && cd ../..
+  java -cp "/tmp/scheduler-lb/BOOT-INF/classes:/tmp/scheduler-lb/BOOT-INF/lib/*" \
+    liquibase.cli.LiquibaseCli \
+    --url=jdbc:postgresql://localhost:5432/scheduler_db \
+    --username=postgres --password=postgres \
+    changelogSync \
+    --change-log=backend/src/main/resources/db/changelog/db.changelog-master.yaml
+  ```
+
+  Em seguida `docker compose up -d --build --force-recreate`: o Liquibase não tem pendências e o `validate` confirma o schema existente.

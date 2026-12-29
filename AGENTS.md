@@ -23,6 +23,7 @@ scheduler/
 * Spring Boot REST API with JWT authentication and stateless Spring Security (`SecurityConfig`).
 * Profiles: `dev` uses **H2**, `test` is used for automated test execution, and containerized/Dockerfile runs activate the appropriate backend profile (`SPRING_PROFILES_ACTIVE`).
 * PostgreSQL database (containerized/stab/prod) with JPA/Hibernate repositories.
+* **Database schema migrations are managed exclusively by Liquibase** (`spring-boot-starter-liquibase`, changelogs in `backend/src/main/resources/db/changelog/`, master: `db.changelog-master.yaml`). Hibernate runs with `ddl-auto: validate` on every profile and must never recreate the schema. **Rule: every entity/schema change must include a new Liquibase changeset (new version file included by the master changelog); never revert to `ddl-auto: update`/`create-drop`.** Changesets must stay compatible with PostgreSQL 17 and H2 (`MODE=PostgreSQL`): use `UUID`, `TIMESTAMP WITH TIME ZONE` (for `Instant`) and `BOOLEAN` native types, and explicit constraint/index names (`pk_*`, `fk_*`, `uk_*`, `idx_*`).
 * Global roles (`PapelGlobal`): `USUARIO`, `OPERADOR`, `AUDITOR`, `SYSADMIN`.
 * Organization roles (`PapelOrganizacao`): `GERENCIA`, `SECRETARIA`, `ATENDENTE` (plus owner flag `ehDono`).
 * Watch out for PostgreSQL `LIKE` filters with nullable `String` parameters: always use `CAST(:param AS string)` in JPQL queries.
@@ -50,6 +51,7 @@ For every feature, refactor, or bug fix:
 * Cover both **happy paths** and **error cases**.
 * Target **> 80% code coverage** focused on critical parts of the codebase.
 * Never consider a task complete until tests pass.
+* Schema changes require a Liquibase changeset plus a green `ddl-auto: validate` startup (the `test` profile applies the changelog to an empty H2 and Hibernate validates entity-to-schema alignment at context startup).
 
 
 3. **Preserve security boundaries**:

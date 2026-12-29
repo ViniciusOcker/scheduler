@@ -8,6 +8,9 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  liquibase:
+    # Única fonte de verdade do schema; o Hibernate roda com ddl-auto=validate.
+    change-log: classpath:db/changelog/db.changelog-master.yaml
 
 springdoc:
   api-docs:

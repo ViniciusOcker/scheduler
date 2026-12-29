@@ -1,0 +1,156 @@
+# V1 — Schema inicial do Scheduler.
+#
+# Baseline gerado a partir das entidades JPA existentes (fonte: io.github.viniciusocker.scheduler).
+# SQL explícito e portável entre PostgreSQL 17 e H2 (MODE=PostgreSQL):
+# UUID nativo, TIMESTAMP WITH TIME ZONE para java.time.Instant, BOOLEAN nativo.
+#
+# Convenção: um changeset por tabela, na ordem de dependência de chaves estrangeiras.
+# Nomes de constraint explícitos (pk_*, fk_*, uk_*) e índices idênticos aos
+# declarados nas anotações @Table/@Index/@UniqueConstraint das entidades.
+databaseChangeLog:
+  - changeSet:
+      id: v1-0-0-create-usuarios
+      author: viniciusocker
+      comment: "Baseline: usuarios (entidade Usuario)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE usuarios (
+                id UUID NOT NULL,
+                nome VARCHAR(100) NOT NULL,
+                sobrenome VARCHAR(150) NOT NULL,
+                email VARCHAR(255) NOT NULL,
+                senha_hash VARCHAR(255) NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                ultimo_login_em TIMESTAMP WITH TIME ZONE,
+                ultima_atividade_em TIMESTAMP WITH TIME ZONE,
+                excluido_em TIMESTAMP WITH TIME ZONE,
+                exclusao_fisica_prevista_para TIMESTAMP WITH TIME ZONE,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                alterado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_usuarios PRIMARY KEY (id)
+              );
+              CREATE INDEX idx_usuario_email ON usuarios (email);
+              CREATE INDEX idx_usuario_status_atividade ON usuarios (status, ultima_atividade_em);
+
+  - changeSet:
+      id: v1-0-0-create-usuario-papeis-globais
+      author: viniciusocker
+      comment: "Baseline: usuario_papeis_globais (@ElementCollection papeisGlobais de Usuario)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE usuario_papeis_globais (
+                usuario_id UUID NOT NULL,
+                papel VARCHAR(30) NOT NULL,
+                CONSTRAINT fk_usuario_papeis_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id)
+              );
+
+  - changeSet:
+      id: v1-0-0-create-organizacoes
+      author: viniciusocker
+      comment: "Baseline: organizacoes (entidade Organizacao)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE organizacoes (
+                id UUID NOT NULL,
+                nome VARCHAR(150) NOT NULL,
+                dono_id UUID NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                ultima_atividade_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                excluida_em TIMESTAMP WITH TIME ZONE,
+                exclusao_fisica_prevista_para TIMESTAMP WITH TIME ZONE,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                alterado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_organizacoes PRIMARY KEY (id),
+                CONSTRAINT fk_organizacoes_dono FOREIGN KEY (dono_id) REFERENCES usuarios (id)
+              );
+              CREATE INDEX idx_org_status_atividade ON organizacoes (status, ultima_atividade_em);
+
+  - changeSet:
+      id: v1-0-0-create-membros-organizacao
+      author: viniciusocker
+      comment: "Baseline: membros_organizacao (entidade MembroOrganizacao)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE membros_organizacao (
+                id UUID NOT NULL,
+                organizacao_id UUID NOT NULL,
+                usuario_id UUID NOT NULL,
+                papel VARCHAR(30) NOT NULL,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_membros_organizacao PRIMARY KEY (id),
+                CONSTRAINT fk_membros_organizacao_organizacao FOREIGN KEY (organizacao_id) REFERENCES organizacoes (id),
+                CONSTRAINT fk_membros_organizacao_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id),
+                CONSTRAINT uk_membro_org_usuario UNIQUE (organizacao_id, usuario_id)
+              );
+
+  - changeSet:
+      id: v1-0-0-create-convites-organizacao
+      author: viniciusocker
+      comment: "Baseline: convites_organizacao (entidade ConviteOrganizacao)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE convites_organizacao (
+                id UUID NOT NULL,
+                organizacao_id UUID NOT NULL,
+                email_convidado VARCHAR(255) NOT NULL,
+                papel VARCHAR(30) NOT NULL,
+                convidado_por_id UUID NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                expira_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                alterado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_convites_organizacao PRIMARY KEY (id),
+                CONSTRAINT fk_convites_organizacao FOREIGN KEY (organizacao_id) REFERENCES organizacoes (id),
+                CONSTRAINT fk_convites_convidado_por FOREIGN KEY (convidado_por_id) REFERENCES usuarios (id)
+              );
+              CREATE INDEX idx_convite_email_status ON convites_organizacao (email_convidado, status);
+
+  - changeSet:
+      id: v1-0-0-create-auditoria-organizacao
+      author: viniciusocker
+      comment: "Baseline: auditoria_organizacao (entidade AuditoriaOrganizacao, registros imutaveis)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE auditoria_organizacao (
+                id UUID NOT NULL,
+                organizacao_id UUID NOT NULL,
+                ator_usuario_id UUID,
+                ator_nome_email VARCHAR(300) NOT NULL,
+                acao VARCHAR(40) NOT NULL,
+                detalhes VARCHAR(1000) NOT NULL,
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_auditoria_organizacao PRIMARY KEY (id),
+                CONSTRAINT fk_auditoria_organizacao FOREIGN KEY (organizacao_id) REFERENCES organizacoes (id)
+              );
+              CREATE INDEX idx_auditoria_org_data ON auditoria_organizacao (organizacao_id, criado_em);
+
+  - changeSet:
+      id: v1-0-0-create-punicoes
+      author: viniciusocker
+      comment: "Baseline: punicoes (entidade Punicao; alvo_id/aplicado_por_id/revogada_por_id sao UUID sem FK por design)"
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE punicoes (
+                id UUID NOT NULL,
+                tipo_alvo VARCHAR(30) NOT NULL,
+                alvo_id UUID NOT NULL,
+                tipo VARCHAR(30) NOT NULL,
+                restricao VARCHAR(50),
+                motivo VARCHAR(500) NOT NULL,
+                aplicado_por_id UUID NOT NULL,
+                expira_em TIMESTAMP WITH TIME ZONE,
+                ativa BOOLEAN NOT NULL,
+                revogada_em TIMESTAMP WITH TIME ZONE,
+                revogada_por_id UUID,
+                motivo_revogacao VARCHAR(500),
+                criado_em TIMESTAMP WITH TIME ZONE NOT NULL,
+                CONSTRAINT pk_punicoes PRIMARY KEY (id)
+              );
+              CREATE INDEX idx_punicao_alvo ON punicoes (tipo_alvo, alvo_id, ativa);

@@ -1,0 +1,11 @@
+# Changelog mestre do Liquibase — única fonte de verdade do schema do banco.
+#
+# Regra do projeto (ver ADR 0005): toda alteração em entidade/schema deve ser
+# acompanhada de um novo changeset/versionamento neste changelog. O Hibernate
+# roda com ddl-auto=validate e apenas confirma o alinhamento entidade x schema.
+#
+# Cada versão é um arquivo YAML próprio com changesets de SQL explícito,
+# compatível com PostgreSQL 17 e H2 (MODE=PostgreSQL).
+databaseChangeLog:
+  - include:
+      file: db/changelog/v1_baseline.yaml

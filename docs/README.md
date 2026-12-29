@@ -13,3 +13,4 @@
   * [ADR 0002 — Nomenclatura em português](./adr/0002-convencao-nomenclatura-codigo.md)
   * [ADR 0003 — Estratégia de testes](./adr/0003-estrategia-testes-automatizados.md)
   * [ADR 0004 — Respostas de erro RFC 7807](./adr/0004-padronizacao-respostas-erro-rfc7807.md)
+  * [ADR 0005 — Liquibase como ferramenta de migrações](./adr/0005-liquibase-como-ferramenta-de-migracoes.md)

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.context.WebApplicationContext;
@@ -24,6 +25,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,16 +38,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * real e o fluxo completo de {@link SchedulerApplication#executarModoCli(String[])}, garantindo
  * que o modo CLI sobe o contexto sem servidor web ({@code WebApplicationType.NONE}).
  *
- * <p>O perfil {@code test} usa H2 em memória nomeado e compartilhado entre contextos
- * ({@code DB_CLOSE_DELAY=-1}). Os contextos CLI iniciados nestes testes recebem
- * {@value #DDL_NONE} para não recriar nem derrubar o schema já existente pelo contexto externo
- * ({@code create-drop}); a opção é ignorada pelo parser da CLI e afeta apenas o Hibernate.</p>
+ * <p>O schema é criado pelo Liquibase (perfil {@code test}, H2 em memória nomeado e
+ * compartilhado entre contextos via {@code DB_CLOSE_DELAY=-1}); os contextos CLI são
+ * idempotentes quanto ao changelog (changesets já aplicados são ignorados) e o teste de banco
+ * novo cobre a aplicação completa do baseline antes da promoção.</p>
  */
 @SpringBootTest
 @ActiveProfiles("test")
 class SchedulerApplicationCliIntegrationTest {
-
-    private static final String DDL_NONE = "--spring.jpa.hibernate.ddl-auto=none";
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -164,8 +164,8 @@ class SchedulerApplicationCliIntegrationTest {
     void executarModoCliDevePromoverSemServidorWeb() {
         criarUsuario("modo-cli@exemplo.com");
 
-        int codigo = SchedulerApplication.executarModoCli(new String[]{
-                "--promote-admin=modo-cli@exemplo.com", DDL_NONE});
+        int codigo = SchedulerApplication.executarModoCli(
+                new String[]{"--promote-admin=modo-cli@exemplo.com"});
 
         assertEquals(CliAdminExecutor.SUCESSO, codigo);
         assertTrue(recarregar("modo-cli@exemplo.com").orElseThrow().isSysAdmin());
@@ -175,8 +175,8 @@ class SchedulerApplicationCliIntegrationTest {
     @Timeout(value = 120, unit = TimeUnit.SECONDS)
     @DisplayName("executarModoCli deve devolver codigo 1 para usuario inexistente")
     void executarModoCliDeveFalharParaUsuarioInexistente() {
-        int codigo = SchedulerApplication.executarModoCli(new String[]{
-                "--promote-admin=nao.existe@exemplo.com", DDL_NONE});
+        int codigo = SchedulerApplication.executarModoCli(
+                new String[]{"--promote-admin=nao.existe@exemplo.com"});
 
         assertEquals(CliAdminExecutor.FALHA, codigo);
     }
@@ -186,11 +186,50 @@ class SchedulerApplicationCliIntegrationTest {
     @DisplayName("contexto CLI deve ser contexto sem web (WebApplicationType.NONE) com beans da aplicacao")
     void contextoCliNaoDeveSerContextoWeb() {
         try (ConfigurableApplicationContext contexto =
-                     SchedulerApplication.iniciarContextoCli(new String[]{DDL_NONE})) {
+                     SchedulerApplication.iniciarContextoCli(new String[]{})) {
             assertFalse(contexto instanceof WebApplicationContext,
                     "Modo CLI nao deve iniciar servidor web/servlet context");
             assertNotNull(contexto.getBean(CliAdminExecutor.class));
             assertNotNull(contexto.getBean(UsuarioRepository.class));
+        }
+    }
+
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS)
+    @DisplayName("CLI em banco novo deve aplicar o baseline do Liquibase e promover sem servidor web")
+    void cliEmBancoNovoDeveAplicarBaselineExecutarPromover() {
+        String urlBancoNovo = "jdbc:h2:mem:scheduler_cli_novo_%s;DB_CLOSE_DELAY=-1;MODE=PostgreSQL"
+                .formatted(UUID.randomUUID());
+
+        try (ConfigurableApplicationContext contexto = SchedulerApplication.iniciarContextoCli(new String[]{
+                "--spring.datasource.url=" + urlBancoNovo})) {
+            assertFalse(contexto instanceof WebApplicationContext,
+                    "Modo CLI nao deve iniciar servidor web/servlet context");
+
+            JdbcTemplate jdbc = contexto.getBean(JdbcTemplate.class);
+            Integer tabelasLiquibase = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE UPPER(table_name) = 'DATABASECHANGELOG'",
+                    Integer.class);
+            assertEquals(1, tabelasLiquibase, "Liquibase deve criar o historico em banco novo");
+            Integer changesetsAplicados = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM databasechangelog WHERE id LIKE 'v1-%'", Integer.class);
+            assertEquals(7, changesetsAplicados, "Baseline V1 deve ter 7 changesets aplicados");
+
+            UsuarioRepository repositorio = contexto.getBean(UsuarioRepository.class);
+            repositorio.save(Usuario.builder()
+                    .nome("Novo").sobrenome("Admin")
+                    .email("novo-banco@exemplo.com")
+                    .senhaHash("hash")
+                    .status(StatusUsuario.ATIVO)
+                    .papeisGlobais(new HashSet<>(Set.of(PapelGlobal.USUARIO)))
+                    .build());
+
+            int codigo = contexto.getBean(CliAdminExecutor.class)
+                    .executar(new String[]{"--promote-admin=novo-banco@exemplo.com"});
+
+            assertEquals(CliAdminExecutor.SUCESSO, codigo);
+            assertTrue(repositorio.findByEmailAndStatusNot("novo-banco@exemplo.com", StatusUsuario.EXCLUIDO)
+                    .orElseThrow().isSysAdmin());
         }
     }
 }
