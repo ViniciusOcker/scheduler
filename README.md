@@ -179,16 +179,22 @@ Bancos criados antes do Liquibase (schema gerado por `ddl-auto: update`) não po
    ```
    O Liquibase cria o schema do zero na primeira subida (os dados são perdidos).
 
-2. **Baseline sem reset (`changelogSync`)** — marca o baseline como aplicado sem executar o DDL, preservando os dados:
+2. **Baseline sem reset (`changelogSync`)** — marca o baseline como aplicado sem executar o DDL, preservando os dados. A partir da raiz do repositório, com a stack já criada (a rede do compose é `infra-stab_default`; confira em `docker network ls`):
    ```bash
-   # a partir do JAR já empacotado (extraia BOOT-INF e execute a CLI do Liquibase)
-   java -cp "BOOT-INF/classes:BOOT-INF/lib/*" liquibase.cli.LiquibaseCli \
-     --url=jdbc:postgresql://localhost:5432/scheduler_db \
-     --username=postgres --password=postgres \
-     changelogSync \
-     --change-log=backend/src/main/resources/db/changelog/db.changelog-master.yaml
+   docker run --rm \
+     --network infra-stab_default \
+     -v "$PWD/backend/src/main/resources/db/changelog:/liquibase/changelog:ro" \
+     -v "$PWD/backend/src/main/resources:/liquibase/resources:ro" \
+     --entrypoint sh liquibase/liquibase:5.0.5 -c "
+       lpm add postgresql --global >/dev/null 2>&1 &&
+       liquibase --search-path=/liquibase/changelog,/liquibase/resources \
+         changelogSync \
+         --url=jdbc:postgresql://db:5432/scheduler_db \
+         --username=postgres --password=postgres \
+         --changelog-file=db.changelog-master.yaml
+     "
    ```
-   Depois, a aplicação sobe normalmente: o Liquibase não tem pendências e o `validate` confirma o schema.
+   Depois, a aplicação sobe normalmente: o Liquibase não tem pendências e o `validate` confirma o schema. Procedimento completo (inclusive alternativa programática via JAR da aplicação) em [`docs/infraestrutura.md`](./docs/infraestrutura.md).
 
 ---
 

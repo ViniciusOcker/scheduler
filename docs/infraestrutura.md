@@ -89,17 +89,58 @@ O schema é gerenciado exclusivamente pelo Liquibase (changelog mestre em `backe
 O volume `scheduler_pgdata_stab` de instalações antigas contém schema criado por `ddl-auto: update` e **sem** a tabela `DATABASECHANGELOG`. Ao subir a versão com Liquibase, o baseline tentaria recriar tabelas existentes. Opções:
 
 * **Resetar o volume (dados descartáveis):** `docker compose -f infra/infra-stab/docker-compose.yml down -v && docker compose -f infra/infra-stab/docker-compose.yml up -d --build` — o baseline é aplicado do zero na primeira subida.
-* **Preservar os dados (`changelogSync`):** marcar o baseline como aplicado sem executar DDL. A partir da raiz do repositório, com o JAR já empacotado (`cd backend && ./mvnw -q package -DskipTests`):
+* **Preservar os dados (`changelogSync`):** marcar o baseline como aplicado sem executar DDL (as tabelas existentes, geradas pelo `ddl-auto: update` a partir das mesmas entidades, passam a ser reconhecidas pelo Liquibase). A partir da raiz do repositório, usando a imagem oficial do Liquibase na rede do compose (`infra-stab_default`; confira o nome em `docker network ls`):
 
   ```bash
-  mkdir -p /tmp/scheduler-lb && cd backend/target && \
-    unzip -q -o scheduler-*.jar 'BOOT-INF/*' -d /tmp/scheduler-lb && cd ../..
-  java -cp "/tmp/scheduler-lb/BOOT-INF/classes:/tmp/scheduler-lb/BOOT-INF/lib/*" \
-    liquibase.cli.LiquibaseCli \
-    --url=jdbc:postgresql://localhost:5432/scheduler_db \
-    --username=postgres --password=postgres \
-    changelogSync \
-    --change-log=backend/src/main/resources/db/changelog/db.changelog-master.yaml
+  docker run --rm \
+    --network infra-stab_default \
+    -v "$PWD/backend/src/main/resources/db/changelog:/liquibase/changelog:ro" \
+    -v "$PWD/backend/src/main/resources:/liquibase/resources:ro" \
+    --entrypoint sh liquibase/liquibase:5.0.5 -c "
+      lpm add postgresql --global >/dev/null 2>&1 &&
+      liquibase --search-path=/liquibase/changelog,/liquibase/resources \
+        changelogSync \
+        --url=jdbc:postgresql://db:5432/scheduler_db \
+        --username=postgres --password=postgres \
+        --changelog-file=db.changelog-master.yaml
+    "
+  ```
+
+  Observações sobre a Liquibase 5 (CLI separada do `liquibase-core` Maven): o driver JDBC é instalado em runtime via `lpm add postgresql --global`; `--search-path` aceita múltiplas entradas separadas por vírgula (a primeira resolve o changelog raiz relativo, as seguintes resolvem os `include` com prefixo `db/changelog/...`); caminhos absolutos fora do diretório padrão de changelog são rejeitados — por isso os mounts em `/liquibase/changelog` e `/liquibase/resources`.
+
+  **Alternativa programática** (sem imagem externa, usando as libs do próprio JAR da aplicação — o JAR embute `liquibase-core` e o driver PostgreSQL):
+
+  ```bash
+  cd backend && ./mvnw -q package -DskipTests
+  mkdir -p /tmp/scheduler-lb && (cd target && unzip -q -o scheduler-*.jar 'BOOT-INF/*' -d /tmp/scheduler-lb)
+  ```
+
+  ```java
+  // /tmp/ChangelogSync.java — executa com:
+  // java -cp "/tmp/scheduler-lb/BOOT-INF/classes:/tmp/scheduler-lb/BOOT-INF/lib/*" \
+  //   /tmp/ChangelogSync.java jdbc:postgresql://localhost:5432/scheduler_db postgres postgres \
+  //   db/changelog/db.changelog-master.yaml
+  import liquibase.Contexts;
+  import liquibase.LabelExpression;
+  import liquibase.Liquibase;
+  import liquibase.database.Database;
+  import liquibase.database.DatabaseFactory;
+  import liquibase.database.jvm.JdbcConnection;
+  import liquibase.resource.ClassLoaderResourceAccessor;
+  import java.sql.DriverManager;
+
+  public class ChangelogSync {
+      public static void main(String[] args) throws Exception {
+          try (var c = DriverManager.getConnection(args[0], args[1], args[2])) {
+              Database db = DatabaseFactory.getInstance()
+                      .findCorrectDatabaseImplementation(new JdbcConnection(c));
+              try (Liquibase lb = new Liquibase(args[3], new ClassLoaderResourceAccessor(), db)) {
+                  lb.changeLogSync(new Contexts(), new LabelExpression());
+              }
+          }
+          System.out.println("[changelogSync] baseline marcado como aplicado");
+      }
+  }
   ```
 
   Em seguida `docker compose up -d --build --force-recreate`: o Liquibase não tem pendências e o `validate` confirma o schema existente.
