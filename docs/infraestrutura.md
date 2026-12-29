@@ -1,6 +1,6 @@
 # Infraestrutura
 
-`infra/` contém arquivos Docker Compose para desenvolvimento local; o build da imagem do backend está em `backend/Dockerfile`.
+`infra/` contém arquivos Docker Compose para desenvolvimento local e para a stack de estabilidade (`infra-stab`); os Dockerfiles ficam em `backend/Dockerfile` e `frontend/Dockerfile`.
 
 ## `infra/back-dev/docker-compose.yml`
 
@@ -29,19 +29,42 @@ Sobe banco + backend containerizado para apoiar o desenvolvimento do frontend:
 docker compose -f infra/front-dev/docker-compose.yml up -d
 ```
 
+## `infra/infra-stab/docker-compose.yml`
+
+Stack completa de estabilidade/staging com 3 serviços:
+
+* **`db`:** PostgreSQL 17 Alpine (`scheduler-postgres-stab`) com banco, usuário e senha configuráveis, volume persistente `scheduler_pgdata_stab`, healthcheck `pg_isready` e porta `${DB_PORT:-5432}`.
+* **`back`:** buildado de `../../backend` (`backend/Dockerfile`), perfil padrão `docker` (`SPRING_PROFILES_ACTIVE=docker`), depende do `db` saudável, conecta via `DB_HOST=db` e expõe `${BACK_PORT:-8080}:8080`.
+* **`front`:** buildado de `../../frontend` (`frontend/Dockerfile`) com argumento de build `VITE_API_URL`, depende de `back` e expõe `${FRONT_PORT:-3000}:80` via Nginx com fallback SPA.
+
+Variáveis disponíveis em `infra/infra-stab/.env.example` (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `BACK_PORT`, `FRONT_PORT`, `VITE_API_URL`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`, `SPRING_PROFILES_ACTIVE`). Copie para `.env` antes de subir, se necessário:
+
+```bash
+cp infra/infra-stab/.env.example infra/infra-stab/.env
+docker compose -f infra/infra-stab/docker-compose.yml up -d --build --force-recreate
+docker compose -f infra/infra-stab/docker-compose.yml ps
+```
+
 ## `backend/Dockerfile`
 
 Build multi-stage:
 
 1. **Build:** `eclipse-temurin:25-jdk-alpine`, Maven wrapper com cache de dependências (`dependency:go-offline`) e `./mvnw clean package -DskipTests`.
-2. **Runtime:** `eclipse-temurin:25-jre-alpine`, usuário não-root `spring`, cópia do JAR e execução via `java -jar app.jar`, expondo a porta `8080`.
+2. **Runtime:** `eclipse-temurin:25-jre-alpine`, usuário não-root `spring`, `ENV SPRING_PROFILES_ACTIVE=docker` (perfil PostgreSQL por variáveis de ambiente, sobrescrevível em runtime), cópia do JAR e execução via `java -jar app.jar`, expondo a porta `8080`.
+
+## `frontend/Dockerfile`
+
+Build multi-stage:
+
+1. **Build:** `node:24-alpine`, `npm ci` e `npm run build` (Vite) com `VITE_API_URL` recebido como build arg (padrão `http://localhost:8080`).
+2. **Runtime:** `nginx:1.27-alpine`, `nginx.conf` com fallback SPA (`try_files $uri $uri/ /index.html`) e cache imutável para `/assets/`, estáticos copiados de `frontend/dist`, expondo a porta `80`.
 
 ## Perfis de configuração do backend
 
-| Perfil | Banco | DDL | Swagger/OpenAPI |
-|--------|-------|-----|------------------|
-| `dev` (padrão) | PostgreSQL local (`localhost:5432/scheduler_db`) | `update` | habilitado (`/swagger-ui.html`, `/v3/api-docs`) |
-| `docker` | PostgreSQL via variáveis de ambiente | `update` | desabilitado |
-| `test` | H2 em memória (`MODE=PostgreSQL`) | `create-drop` | desabilitado |
+| Perfil | Banco | DDL | Swagger/OpenAPI | H2 Console |
+|--------|-------|-----|------------------|------------|
+| `dev` (padrão) | H2 em memória (`scheduler_dev`, `MODE=PostgreSQL`) | `update` | habilitado (`/swagger-ui.html`, `/v3/api-docs`) | habilitado (`/h2-console`) |
+| `docker` | PostgreSQL via variáveis de ambiente (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) | `update` | desabilitado | desabilitado |
+| `test` | H2 em memória (`scheduler_test`, `MODE=PostgreSQL`) | `create-drop` | desabilitado | desabilitado |
 
-JWT configurado em `application.yaml` (`security.jwt.secret-key` via `JWT_SECRET`, expiração de 14400s) e CORS via `CORS_ALLOWED_ORIGINS`.
+O perfil `test` é ativado automaticamente nos testes automatizados via `maven-surefire-plugin` (`spring.profiles.active=test`) e também existe em `application-test.yaml`. JWT configurado em `application.yaml` (`security.jwt.secret-key` via `JWT_SECRET`, expiração de 14400s) e CORS via `CORS_ALLOWED_ORIGINS`.

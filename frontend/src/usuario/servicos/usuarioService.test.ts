@@ -17,7 +17,7 @@ describe('usuarioService', () => {
       email: 'sofia@exemplo.com',
       senha: 'SenhaForte123',
     };
-    const perfilMock = { id: 'uuid-1', ...payload, status: 'ATIVO', admin: false };
+    const perfilMock = { id: 'uuid-1', ...payload, status: 'ATIVO', papeisGlobais: ['USUARIO'] };
     vi.mocked(httpClient.post).mockResolvedValueOnce({ data: perfilMock });
 
     const resultado = await usuarioService.registrar(payload);

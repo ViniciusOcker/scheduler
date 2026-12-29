@@ -5,9 +5,9 @@
 ## Documentos
 
 * [Arquitetura do Monorepo](./arquitetura-monorepo.md) — visão geral da estrutura de pastas e responsabilidades.
-* [Backend](./arquitetura-backend.md) — pacotes por domínio, segurança JWT/RBAC, regras do `SecurityConfig`, endpoints atuais, persistência PostgreSQL e rotinas agendadas.
-* [Frontend](./arquitetura-frontend.md) — React + TypeScript + Vite + SCSS, tema claro/escuro automático, rotas, guards, layouts e páginas implementadas.
-* [Infraestrutura](./infraestrutura.md) — Docker Compose de desenvolvimento e Dockerfile do backend.
+* [Backend](./arquitetura-backend.md) — pacotes por domínio, segurança JWT/RBAC, regras do `SecurityConfig`, endpoints atuais, perfis H2/PostgreSQL e rotinas agendadas.
+* [Frontend](./arquitetura-frontend.md) — React + TypeScript + Vite + SCSS, tema claro/escuro automático, rotas, guards, layouts, páginas implementadas e Dockerfile.
+* [Infraestrutura](./infraestrutura.md) — Docker Compose de desenvolvimento, stack `infra-stab` (db, back, front) e Dockerfiles do backend/frontend.
 * [ADRs](./adr/) — registros de decisões de arquitetura:
   * [ADR 0001 — Pacotes por domínio](./adr/0001-organizacao-pacotes-por-dominio.md)
   * [ADR 0002 — Nomenclatura em português](./adr/0002-convencao-nomenclatura-codigo.md)
