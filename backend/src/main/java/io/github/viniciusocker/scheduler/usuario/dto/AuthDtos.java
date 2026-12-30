@@ -78,6 +78,22 @@ public final class AuthDtos {
         }
     }
 
+    /**
+     * Autoedicao do proprio perfil (PATCH /usuarios/me): apenas nome/sobrenome.
+     * E-mail e senha nao podem ser alterados por este endpoint (e-mail e a
+     * identidade do usuario; senha passa por fluxo proprio).
+     */
+    public record AtualizarMeuPerfilRequest(
+            @NotBlank(message = "Nome é obrigatorio")
+            @Size(max = 100, message = "Nome deve ter no maximo 100 caracteres")
+            String nome,
+
+            @NotBlank(message = "Sobrenome é obrigatorio")
+            @Size(max = 150, message = "Sobrenome deve ter no maximo 150 caracteres")
+            String sobrenome
+    ) {
+    }
+
     public record UsuarioResumoResponse(
             UUID id,
             String nome,

@@ -62,6 +62,7 @@ describe('SinoNotificacoes', () => {
       carregando: false,
       login: vi.fn(),
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
   });
 

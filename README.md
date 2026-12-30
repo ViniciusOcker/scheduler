@@ -8,7 +8,7 @@ Sistema multi-tenant de gestão de agendamentos e disponibilidade operacional. A
 
 - **Autenticação e Perfil:** Cadastro e acesso de usuários via e-mail e senha com sessões JWT stateless (janela de 4 horas / 14400s), papéis globais (`USUARIO`, `AUDITOR`, `OPERADOR`, `SYSADMIN`), validação de status da conta (`ATIVO`, `INATIVO`, `EXCLUIDO`) e respostas de erro padronizadas (RFC 7807 / `ProblemDetail`).
 - **Gestão de Organizações (Multi-tenant):** Criação e administração de organizações com controle de papéis internos (`GERENCIA`, `SECRETARIA` e `ATENDENTE`), busca paginada e gestão detalhada de membros, transferência de posse e exclusão lógica com validação de senha, auditoria imutável de ações (`AuditoriaOrganizacao`), rotinas agendadas de inatividade/purga física (180 dias de inatividade + janela de 30 dias para restauração por `SYSADMIN`/`OPERADOR`) e fluxo de convites com validade de 7 dias.
-- **Interface Web (React + TypeScript):** Login, cadastro, perfil, gestão de organizações, membros, convites, auditoria e painel de administração global (usuários, organizações, punições e status do sistema), com tema claro/escuro automático.
+- **Interface Web (React + TypeScript):** Login, cadastro, perfil (com autoedição de nome/sobrenome), gestão de organizações, membros, convites, auditoria e painel de administração global (usuários, organizações, punições e status do sistema), com tema Claro/Escuro/Sistema (padrão: sistema), e-mails mascarados por padrão e layout responsivo com drawer de navegação no mobile.
 - **Sistema de Punições e Moderação:** Aplicação, revogação e perdão de sanções administrativas para usuários e organizações (`ADVERTENCIA`, `LIMITACAO` com restrição funcional específica, `BLOQUEIO_TEMPORARIO` com regra de 3 strikes para promoção automática e `BLOQUEIO_PERMANENTE`), contagem de strikes, enforcement de bloqueios (conta bloqueada e organização em modo somente leitura), cascata de bloqueio permanente do dono para suas organizações e histórico completo para auditoria.
 - **Notificações:** Sistema genérico de notificações do usuário (sino no header com contador de não lidas), alimentado automaticamente por punições e perdões — usuários notificados sobre punições em suas contas; donos e gerência das organizações notificados sobre punições/perdões aplicados às organizações.
 - **Documentação Interativa (OpenAPI / Swagger):** Interface Swagger UI disponível exclusivamente no perfil `dev`, já configurada com autenticação Bearer JWT.
@@ -132,6 +132,16 @@ Endpoints (sempre escopados ao usuário autenticado):
 - **Abas "Punições":** `/punicoes` (conta do usuário) e `/organizacoes/:organizacaoId/punicoes` (organização) exibem o contador de **strikes** e o histórico completo com status `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação.
 - **Organização punida:** modal resume as punições ativas ao abrir a organização; `LIMITACAO` desabilita as ações correspondentes (ex.: enviar convites, editar dados); `BLOQUEIO_*` coloca a interface em modo somente leitura (consultas liberadas).
 - **Administração (`/admin/punicoes`):** **Revogar** e **Perdoar** (com motivo inline) somente para `LIMITACAO`/`BLOQUEIO_*` ativas; advertências não oferecem nenhuma das duas ações.
+
+---
+
+## Perfil, privacidade, tema e responsividade
+
+- **Autoedição de perfil:** `PATCH /usuarios/me` atualiza apenas **nome/sobrenome** (e-mail é a identidade de acesso e senha tem fluxo próprio); o escopo é sempre o principal da requisição. A `PerfilPage` expõe o formulário e, ao salvar, atualiza o `AuthContext` imediatamente (`atualizarUsuario`) — header e saudações refletem os novos dados sem F5.
+- **E-mails mascarados (`EmailMascarado`):** por padrão exibem apenas os dois primeiros caracteres do local-part (`vi***@gmail.com`), com botão de olho para revelar/ocultar (`aria-label` "Mostrar e-mail"/"Ocultar e-mail"). Usado na `PerfilPage`, na listagem de usuários e de organizações (dono) e na página de membros.
+- **Tema Claro/Escuro/Sistema:** seletor no header; a preferência (`scheduler:tema` em `localStorage`) é aplicada como `data-theme` no `<html>` por um script inline **antes do primeiro paint** (sem flash) e reativada a cada troca. `Sistema` (padrão) segue o `prefers-color-scheme`; `Claro`/`Escuro` forçam a paleta.
+- **Responsividade (5 breakpoints):** `< 640px` mobile (drawer + hambúrguer no header); `640–1023px` tablet (drawer compacto + conteúdo de painel em 2 colunas); `1024–1279px` sidebar ~220px; `1280–1535px` sidebar ~250px; `≥ 1536px` conteúdo centralizado com largura máxima de 1280px. Abaixo de 1024px a sidebar vira drawer off-canvas com overlay (fecha ao navegar ou clicar fora).
+- **Listagem de usuários administrativa:** tabela responsiva (`table-wrapper` com rolagem horizontal) com colunas Usuário (e-mail mascarado), Papéis Globais (badges com rótulos pt-BR), Status (rótulo), Datas e Ações (**Editar**, **Papéis** — somente `SYSADMIN` — e **Punições**, conforme o papel do administrador logado).
 
 ---
 

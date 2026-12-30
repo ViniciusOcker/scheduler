@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -336,6 +337,79 @@ class AuthEPerfilIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.type").value("urn:scheduler:erro:requisicao-invalida"))
                 .andExpect(jsonPath("$.title").value("Corpo da requisicao invalido"));
+    }
+
+    @Test
+    @DisplayName("PATCH /usuarios/me deve atualizar apenas nome/sobrenome do proprio usuario autenticado")
+    void deveAtualizarOMeuPerfil() throws Exception {
+        mockMvc.perform(post("/auth/registrar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "nome": "Nome",
+                                  "sobrenome": "Antigo",
+                                  "email": "eu@exemplo.com",
+                                  "senha": "SenhaForte123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        MvcResult login = mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "email": "eu@exemplo.com", "senha": "SenhaForte123" }
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = extrairCampoJson(login.getResponse().getContentAsString(), "token");
+
+        mockMvc.perform(patch("/usuarios/me")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "  Novo Nome  ", "sobrenome": "Novo Sobrenome" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Novo Nome"))
+                .andExpect(jsonPath("$.sobrenome").value("Novo Sobrenome"))
+                .andExpect(jsonPath("$.email").value("eu@exemplo.com"))
+                .andExpect(jsonPath("$.status").value("ATIVO"));
+
+        // Persistencia: o GET /usuarios/me subsequente confirma a alteracao
+        mockMvc.perform(get("/usuarios/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Novo Nome"));
+    }
+
+    @Test
+    @DisplayName("PATCH /usuarios/me sem token deve ser bloqueado e com nome invalido deve retornar 400")
+    void deveValidarAtualizacaoDePerfil() throws Exception {
+        // Sem token: 403 (mesma barreira das demais rotas /usuarios/**)
+        mockMvc.perform(patch("/usuarios/me")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "Alguem", "sobrenome": "La" }
+                                """))
+                .andExpect(status().isForbidden());
+
+        // Usuario autenticado com campos invalidos: 400 + mapa de erros
+        Usuario usuario = usuarioRepository.save(Usuario.builder()
+                .nome("Nome").sobrenome("Valido").email("validador@exemplo.com")
+                .senhaHash("{bcrypt}hash").status(StatusUsuario.ATIVO)
+                .papeisGlobais(java.util.Set.of(PapelGlobal.USUARIO)).build());
+        String token = "Bearer " + jwtService.gerarToken(usuario.getId(), usuario.getPapeisGlobais());
+
+        mockMvc.perform(patch("/usuarios/me")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "", "sobrenome": "   " }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("urn:scheduler:erro:validacao"))
+                .andExpect(jsonPath("$.erros.nome").exists())
+                .andExpect(jsonPath("$.erros.sobrenome").exists());
     }
 
     private String extrairCampoJson(String json, String campo) {

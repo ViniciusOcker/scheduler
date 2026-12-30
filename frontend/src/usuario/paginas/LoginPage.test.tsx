@@ -20,6 +20,7 @@ describe('LoginPage', () => {
       carregando: false,
       login: loginMock,
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
 
     render(
@@ -54,6 +55,7 @@ describe('LoginPage', () => {
       carregando: false,
       login: loginMock,
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
 
     render(
@@ -80,6 +82,7 @@ describe('LoginPage', () => {
       carregando: false,
       login: loginMock,
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
 
     render(

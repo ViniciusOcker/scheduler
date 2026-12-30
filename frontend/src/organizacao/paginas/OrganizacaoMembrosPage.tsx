@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { extrairErroApi } from '../../comum/api/problemDetail';
+import { EmailMascarado } from '../../comum/componentes/EmailMascarado';
 import type { OrganizacaoOutletContext } from '../layout/OrganizacaoLayout';
 import { organizacaoService } from '../servicos/organizacaoService';
 import type {
@@ -212,7 +213,7 @@ export function OrganizacaoMembrosPage() {
                   {membro.ehDono ? ' (Dono)' : ''}
                 </strong>
                 <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
-                  {membro.email}
+                  <EmailMascarado email={membro.email} />
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>

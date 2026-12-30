@@ -60,6 +60,7 @@ function autenticarComo(...papeis: Array<'USUARIO' | 'OPERADOR' | 'AUDITOR' | 'S
     carregando: false,
     login: vi.fn(),
     logout: vi.fn(),
+    atualizarUsuario: vi.fn(),
   });
 }
 
@@ -90,7 +91,9 @@ describe('AdminUsuariosPage (IAM embutido)', () => {
 
     expect(await screen.findByRole('button', { name: 'Novo usuário' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Papeis' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Papéis' })).toBeTruthy();
+    // E-mail protegido por padrao na listagem (dois primeiros caracteres)
+    expect(screen.getByText('ma***@exemplo.com')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Novo usuário' }));
     const modal = await screen.findByRole('dialog', { name: 'Criar usuário' });
@@ -167,7 +170,7 @@ describe('AdminUsuariosPage (IAM embutido)', () => {
     renderizarPagina();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Papeis' }));
+    await user.click(await screen.findByRole('button', { name: 'Papéis' }));
     const dialog = await screen.findByRole('dialog', { name: 'Gerenciar papéis globais' });
 
     // Papel base USUARIO vem marcado e os demais desmarcados
@@ -194,6 +197,6 @@ describe('AdminUsuariosPage (IAM embutido)', () => {
     expect(await screen.findByText(/Maria Silva/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Novo usuário' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Papeis' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Papéis' })).toBeNull();
   });
 });

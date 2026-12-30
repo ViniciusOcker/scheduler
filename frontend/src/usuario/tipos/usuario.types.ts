@@ -14,6 +14,12 @@ export interface LoginRequest {
   senha: string;
 }
 
+/** Autoedicao do perfil (PATCH /usuarios/me): apenas nome/sobrenome. */
+export interface AtualizarMeuPerfilRequest {
+  nome: string;
+  sobrenome: string;
+}
+
 export interface TokenResponse {
   token: string;
   tipo: string;

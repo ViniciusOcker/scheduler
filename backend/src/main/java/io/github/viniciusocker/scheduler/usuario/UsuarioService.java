@@ -72,6 +72,22 @@ public class UsuarioService {
         return PerfilUsuarioResponse.de(usuarioAutenticado);
     }
 
+    /**
+     * Autoedicao do perfil pelo proprio usuario autenticado: apenas
+     * nome/sobrenome (e-mail e identidade, senha tem fluxo proprio).
+     * O escopo e sempre o principal da requisicao — nenhum usuario edita
+     * o perfil de outro por esta rota. A entidade do principal e
+     * desanexada (carregada pelo filtro JWT), portanto re-buscada aqui.
+     */
+    @Transactional
+    public PerfilUsuarioResponse atualizarMeuPerfil(
+            Usuario usuarioAutenticado,
+            AuthDtos.AtualizarMeuPerfilRequest request) {
+        Usuario usuario = buscarNaoExcluido(usuarioAutenticado.getId());
+        usuario.atualizarDadosBasicos(request.nome().trim(), request.sobrenome().trim());
+        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+    }
+
     @Transactional(readOnly = true)
     public Page<AuthDtos.UsuarioResumoResponse> buscarAtivosPorTermo(String termo, Pageable pageable) {
         String termoLimpo = normalizarTermoBusca(termo);

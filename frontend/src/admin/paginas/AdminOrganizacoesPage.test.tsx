@@ -61,6 +61,7 @@ function autenticarComo(...papeis: Array<'USUARIO' | 'OPERADOR' | 'AUDITOR' | 'S
     carregando: false,
     login: vi.fn(),
     logout: vi.fn(),
+    atualizarUsuario: vi.fn(),
   });
 }
 
