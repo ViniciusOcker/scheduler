@@ -196,6 +196,36 @@ class OrganizacaoIntegrationTest {
     }
 
     @Test
+    @DisplayName("Convite para usuario existente gera notificacao CONVITE_RECEBIDO no sino do convidado")
+    void conviteParaUsuarioExistenteDeveNotificar() throws Exception {
+        MvcResult createRes = mockMvc.perform(post("/organizacoes")
+                        .header("Authorization", tokenDono)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "nome": "Clinica Convite" }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String orgId = extrairCampo(createRes.getResponse().getContentAsString(), "id");
+
+        mockMvc.perform(post("/organizacoes/" + orgId + "/convites")
+                        .header("Authorization", tokenDono)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "emailConvidado": "conv@exemplo.com", "papel": "ATENDENTE" }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/usuarios/me/notificacoes").header("Authorization", tokenConvidado))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.naoLidas").value(1))
+                .andExpect(jsonPath("$.notificacoes[0].tipo").value("CONVITE_RECEBIDO"))
+                .andExpect(jsonPath("$.notificacoes[0].titulo").value("Convite recebido"))
+                .andExpect(jsonPath("$.notificacoes[0].mensagem",
+                        org.hamcrest.Matchers.containsString("Atendente")));
+    }
+
+    @Test
     @DisplayName("Fluxo complementar: listar minhas, detalhes, alterar nome, convites (listar/cancelar/recusar/me), membros (listar/papel/remover), transferir posse, sair e listar todas como admin")
     void deveExecutarFluxoComplementarDeEndpoints() throws Exception {
         // 1. Criar organizacao

@@ -94,7 +94,26 @@ Punições podem ter dois desfechos administrativos distintos (ambos apenas para
 
 ## Notificações
 
-Emissão automática: punição/perdão em **usuário** notifica o próprio usuário; punição/perdão em **organização** notifica o **dono** e todos os membros **`GERENCIA`** (sem duplicidade). Tipos: `ADVERTENCIA`, `PUNICAO_LIMITACAO`, `PUNICAO_BLOQUEIO`, `PUNICAO_PERDOADA`, `PUNICAO_ORGANIZACAO`, `CONVITE_RECEBIDO` e `SISTEMA` (reservados).
+Sistema genérico (`notificacao/`, tabela `notificacoes` — Liquibase V3, FK para `usuarios` e índice `(usuario_id, criado_em)`). **Títulos e mensagens são sempre em português com acentuação correta e nunca expõem valores de ENUM crus** — os rótulos legíveis vêm de helpers centralizados nos próprios enums (`TipoPunicao.rotulo()`, `PapelOrganizacao.rotulo()`, `RestricaoFuncional.rotulo()`: `ADVERTENCIA` → `Advertência`, `GERENCIA` → `Gerência`, etc.).
+
+Eventos emitidos automaticamente:
+
+| Evento | Tipo | Destinatários |
+|--------|------|---------------|
+| Punição em usuário (`ADVERTENCIA`/`LIMITACAO`/`BLOQUEIO_*`) | `ADVERTENCIA`, `PUNICAO_LIMITACAO`, `PUNICAO_BLOQUEIO` | o próprio usuário |
+| Perdão de punição | `PUNICAO_PERDOADA` | usuário; organização → dono + `GERENCIA` |
+| Revogação de punição | `PUNICAO_REVOGADA` | usuário; organização → dono + `GERENCIA` |
+| Punição em organização (não-bloqueio) | `PUNICAO_ORGANIZACAO` | dono + `GERENCIA` |
+| **Bloqueio em organização** | `PUNICAO_ORGANIZACAO` | **todos os membros** (bloqueio exige ciência de todos os afetados) |
+| Convite enviado a quem já tem conta | `CONVITE_RECEBIDO` | usuário convidado |
+| Membro removido da organização | `MEMBRO_REMOVIDO` | o membro removido |
+| Papel do membro alterado | `PAPEL_ALTERADO` | o membro afetado (papel antigo → novo, em rótulos legíveis) |
+| Transferência de posse | `POSSE_TRANSFERIDA` | novo dono e dono anterior |
+| Organização renomeada (dono ou admin) | `ORGANIZACAO_RENOMEADA` | todos os membros (exceto quem renomeou) |
+| Organização excluída | `ORGANIZACAO_EXCLUIDA` | todos os membros (exceto o dono que excluiu) |
+| Organização restaurada por admin | `ORGANIZACAO_RESTAURADA` | dono + `GERENCIA` |
+
+`SISTEMA` fica reservado a avisos administrativos gerais.
 
 Endpoints (sempre escopados ao usuário autenticado):
 
@@ -109,6 +128,7 @@ Endpoints (sempre escopados ao usuário autenticado):
 - **Conta bloqueada:** com `BLOQUEIO_TEMPORARIO`/`BLOQUEIO_PERMANENTE` ativo, o `AppLayout` substitui dashboard/sidebar por uma tela exclusiva (tipo do bloqueio, motivo, expiração em pt-BR ou "por tempo indeterminado", botão **Sair**).
 - **Banner de limitações:** banner dismissível no topo apenas para `LIMITACAO` ativas (advertências não aparecem no banner).
 - **Sino de notificações:** no header, ao lado de **Sair**, com badge de não lidas, painel com "Já li" por item e "Marcar todas como lidas". Falhas de API são silenciosas.
+- **Workers de segundo plano (sem F5):** `useNotificacoesWorker` e `useEstadoPunicaoWorker` (sobre o genérico `useWorkerPolling`) mantêm `GET /usuarios/me/notificacoes` e `GET /usuarios/me/punicoes` atualizados periodicamente (~20s) enquanto o usuário está autenticado **e** a aba está visível, com atualização imediata ao recuperar o foco/visibilidade. O badge do sino e a tela de conta bloqueada reagem sozinhos a punições supervinientes (bloqueio/perdão); timers e listeners são limpos no unmount/logout.
 - **Abas "Punições":** `/punicoes` (conta do usuário) e `/organizacoes/:organizacaoId/punicoes` (organização) exibem o contador de **strikes** e o histórico completo com status `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação.
 - **Organização punida:** modal resume as punições ativas ao abrir a organização; `LIMITACAO` desabilita as ações correspondentes (ex.: enviar convites, editar dados); `BLOQUEIO_*` coloca a interface em modo somente leitura (consultas liberadas).
 - **Administração (`/admin/punicoes`):** **Revogar** e **Perdoar** (com motivo inline) somente para `LIMITACAO`/`BLOQUEIO_*` ativas; advertências não oferecem nenhuma das duas ações.

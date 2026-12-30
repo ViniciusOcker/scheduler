@@ -89,6 +89,31 @@ public class NotificacaoService {
                 notificar(destinatarioId, tipo, titulo, mensagem, referenciaId));
     }
 
+    /**
+     * Notifica TODOS os membros de uma organizacao (o dono esta incluido por ser
+     * membro GERENCIA na criacao). Usada em eventos que afetam o conjunto
+     * (renomeacao, exclusao) e em bloqueios de organizacao, que exigem Ciencia de
+     * todos os afetados. {@code excetoUsuarioId} (opcional) evita notificar quem
+     * praticou a acao.
+     */
+    @Transactional
+    public void notificarTodosMembros(
+            UUID organizacaoId,
+            TipoNotificacao tipo,
+            String titulo,
+            String mensagem,
+            UUID referenciaId,
+            UUID excetoUsuarioId) {
+
+        membroRepository.findByOrganizacaoId(organizacaoId).stream()
+                .map(membro -> membro.getUsuario().getId())
+                .filter(destinatarioId ->
+                        excetoUsuarioId == null || !destinatarioId.equals(excetoUsuarioId))
+                .distinct()
+                .forEach(destinatarioId ->
+                        notificar(destinatarioId, tipo, titulo, mensagem, referenciaId));
+    }
+
     @Transactional(readOnly = true)
     public MinhasNotificacoesResponse listarMinhas(UUID usuarioId) {
         List<NotificacaoResponse> notificacoes = notificacaoRepository

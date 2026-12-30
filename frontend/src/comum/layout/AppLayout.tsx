@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../contextos/AuthContext';
 import { ContaBloqueada } from '../componentes/ContaBloqueada';
 import { NotificacaoPunicoes } from '../componentes/NotificacaoPunicoes';
 import { SinoNotificacoes } from '../componentes/SinoNotificacoes';
-import { bloqueiosAtivos } from '../utils/punicoes';
-import { usuarioService } from '../../usuario/servicos/usuarioService';
-import type { HistoricoPunicoesResponse } from '../../usuario/tipos/usuario.types';
+import { useEstadoPunicaoWorker } from '../hooks/useEstadoPunicaoWorker';
 
 const PAPEIS_ADMIN_GLOBAL = ['SYSADMIN', 'OPERADOR', 'AUDITOR'];
 const PAPEIS_PUNICOES = ['SYSADMIN', 'OPERADOR'];
@@ -19,27 +16,9 @@ export function AppLayout() {
   const podeGerenciarPunicoes = papeis.some((papel) => PAPEIS_PUNICOES.includes(papel));
   const isSysAdmin = papeis.includes('SYSADMIN');
 
-  const [historico, setHistorico] = useState<HistoricoPunicoesResponse | null>(null);
-
-  useEffect(() => {
-    let cancelado = false;
-    usuarioService
-      .buscarMinhasPunicoes()
-      .then((dados) => {
-        if (!cancelado) setHistorico(dados);
-      })
-      .catch(() => {
-        // Falha silenciosa: nao bloqueia a navegacao; sem dados, nenhum enforcement local.
-        if (!cancelado) setHistorico(null);
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, []);
-
-  const punicoesAtivas = (historico?.punicoes ?? []).filter((punicao) => punicao.ativa);
-  const bloqueioAtivo = bloqueiosAtivos(punicoesAtivas)[0] ?? null;
-  const limitacoesAtivas = punicoesAtivas.filter((punicao) => punicao.tipo === 'LIMITACAO');
+  // Worker de segundo plano: bloqueio/limitações são detectados e atualizados
+  // automaticamente (polling periodico + foco/visibilidade da aba), sem exigir F5.
+  const { bloqueioAtivo, limitacoesAtivas } = useEstadoPunicaoWorker();
 
   // Conta bloqueada (BLOQUEIO_TEMPORARIO/PERMANENTE ativo): tela exclusiva,
   // sem dashboard nem sidebar — apenas o aviso e o botao de sair.

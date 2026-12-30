@@ -42,4 +42,18 @@ public enum RestricaoFuncional {
     public boolean validaPara(TipoAlvoPunicao alvo) {
         return alvo != null && alvosPermitidos.contains(alvo);
     }
+
+    /**
+     * Rotulo legivel em pt-BR para exibicao em notificacoes e demais mensagens
+     * ao usuario (helper centralizado de rotulos — nunca expor o ENUM cru).
+     */
+    public String rotulo() {
+        return switch (this) {
+            case CRIAR_ORGANIZACAO -> "Criar organizações";
+            case ACEITAR_CONVITES -> "Aceitar convites";
+            case ENVIAR_CONVITES -> "Enviar convites";
+            case EDITAR_DADOS_ORGANIZACAO -> "Editar dados da organização";
+            case CRIAR_NOVOS_AGENDAMENTOS -> "Criar novos agendamentos";
+        };
+    }
 }

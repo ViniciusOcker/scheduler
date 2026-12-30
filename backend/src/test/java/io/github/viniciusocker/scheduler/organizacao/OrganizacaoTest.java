@@ -100,4 +100,16 @@ class OrganizacaoTest {
         assertNull(org.getExclusaoFisicaPrevistaPara());
         assertNotNull(org.getUltimaAtividadeEm());
     }
+
+    @Test
+    @DisplayName("rotulo() de PapelOrganizacao devolve rotulos pt-BR legiveis")
+    void rotuloPapelOrganizacaoDeveSerLegivel() {
+        assertEquals("Gerência", PapelOrganizacao.GERENCIA.rotulo());
+        assertEquals("Secretaria", PapelOrganizacao.SECRETARIA.rotulo());
+        assertEquals("Atendente", PapelOrganizacao.ATENDENTE.rotulo());
+
+        for (PapelOrganizacao papel : PapelOrganizacao.values()) {
+            assertNotEquals(papel.name(), papel.rotulo(), "Rotulo nao pode expor o ENUM cru");
+        }
+    }
 }

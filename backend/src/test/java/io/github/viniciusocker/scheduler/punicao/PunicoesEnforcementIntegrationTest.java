@@ -424,8 +424,8 @@ class PunicoesEnforcementIntegrationTest {
     }
 
     @Test
-    @DisplayName("Punicao a organizacao notifica dono e gerencia, mas nao atendente; perdao tambem notifica")
-    void punicaoAOrganizacaoDeveNotificarDonoEGerencia() throws Exception {
+    @DisplayName("Bloqueio em organizacao notifica TODOS os membros; perdao volta para dono/gerencia")
+    void punicaoAOrganizacaoDeveNotificarConformeGravidade() throws Exception {
         Usuario dono = criarUsuario("dono-notif@exemplo.com");
         Usuario gerente = criarUsuario("gerente-notif@exemplo.com");
         Usuario atendimento = criarUsuario("atendente-notif@exemplo.com");
@@ -433,18 +433,82 @@ class PunicoesEnforcementIntegrationTest {
                 MembroOrganizacao.builder().usuario(gerente).papel(PapelOrganizacao.GERENCIA).build(),
                 MembroOrganizacao.builder().usuario(atendimento).papel(PapelOrganizacao.ATENDENTE).build());
 
-        Punicao punicao = punicaoService.aplicar(TipoAlvoPunicao.ORGANIZACAO, organizacao.getId(),
+        // Bloqueio exige ciencia de todos os membros afetados
+        Punicao bloqueio = punicaoService.aplicar(TipoAlvoPunicao.ORGANIZACAO, organizacao.getId(),
                 TipoPunicao.BLOQUEIO_TEMPORARIO, null, "Irregularidade", adminId,
                 Instant.now().plus(3, ChronoUnit.DAYS));
 
-        assertTrue(temNotificacao(dono, TipoNotificacao.PUNICAO_ORGANIZACAO, punicao.getId()));
-        assertTrue(temNotificacao(gerente, TipoNotificacao.PUNICAO_ORGANIZACAO, punicao.getId()));
-        assertFalse(temNotificacao(atendimento, TipoNotificacao.PUNICAO_ORGANIZACAO, punicao.getId()));
+        assertTrue(temNotificacao(dono, TipoNotificacao.PUNICAO_ORGANIZACAO, bloqueio.getId()));
+        assertTrue(temNotificacao(gerente, TipoNotificacao.PUNICAO_ORGANIZACAO, bloqueio.getId()));
+        assertTrue(temNotificacao(atendimento, TipoNotificacao.PUNICAO_ORGANIZACAO, bloqueio.getId()),
+                "Bloqueio em organizacao deve notificar todos os membros");
 
-        punicaoService.perdoar(punicao.getId(), adminId, "Falso positivo");
+        // Perdão volta a notificar apenas dono + gerencia
+        punicaoService.perdoar(bloqueio.getId(), adminId, "Falso positivo");
 
-        assertTrue(temNotificacao(dono, TipoNotificacao.PUNICAO_PERDOADA, punicao.getId()));
-        assertTrue(temNotificacao(gerente, TipoNotificacao.PUNICAO_PERDOADA, punicao.getId()));
+        assertTrue(temNotificacao(dono, TipoNotificacao.PUNICAO_PERDOADA, bloqueio.getId()));
+        assertTrue(temNotificacao(gerente, TipoNotificacao.PUNICAO_PERDOADA, bloqueio.getId()));
+
+        // Punição não-bloqueio (advertência) notifica dono + gerencia, nao atendente
+        Punicao advertencia = punicaoService.aplicar(TipoAlvoPunicao.ORGANIZACAO, organizacao.getId(),
+                TipoPunicao.ADVERTENCIA, null, "Aviso interno", adminId, null);
+
+        assertTrue(temNotificacao(dono, TipoNotificacao.PUNICAO_ORGANIZACAO, advertencia.getId()));
+        assertTrue(temNotificacao(gerente, TipoNotificacao.PUNICAO_ORGANIZACAO, advertencia.getId()));
+        assertFalse(temNotificacao(atendimento, TipoNotificacao.PUNICAO_ORGANIZACAO, advertencia.getId()));
+    }
+
+    @Test
+    @DisplayName("Revogacao notifica o alvo (usuario e organizacao) com PUNICAO_REVOGADA")
+    void revogacaoDeveNotificarAlvo() throws Exception {
+        Usuario alvo = criarUsuario("revogado-notif@exemplo.com");
+        Punicao limitacao = punicaoService.aplicar(TipoAlvoPunicao.USUARIO, alvo.getId(),
+                TipoPunicao.LIMITACAO, RestricaoFuncional.CRIAR_ORGANIZACAO, "Limite", adminId,
+                Instant.now().plus(2, ChronoUnit.DAYS));
+
+        punicaoService.revogar(limitacao.getId(), adminId, "Aplicada por engano");
+
+        assertTrue(temNotificacao(alvo, TipoNotificacao.PUNICAO_REVOGADA, limitacao.getId()));
+    }
+
+    @Test
+    @DisplayName("Notificacoes usam pt-BR acentuado e nao expoe ENUM cru (API)")
+    void notificacoesDevemUsarRotulosAcentuados() throws Exception {
+        // Observacao: usuario com bloqueio ativo nao consegue ler as proprias
+        // notificacoes (enforcement), entao o teste usa punicoes sem bloqueio.
+        Usuario alvo = criarUsuario("rotulos-notif@exemplo.com");
+        punicaoService.aplicar(TipoAlvoPunicao.USUARIO, alvo.getId(),
+                TipoPunicao.ADVERTENCIA, null, "Aviso inicial", adminId, null);
+        punicaoService.aplicar(TipoAlvoPunicao.USUARIO, alvo.getId(),
+                TipoPunicao.LIMITACAO, RestricaoFuncional.CRIAR_ORGANIZACAO, "Limite", adminId,
+                Instant.now().plus(1, ChronoUnit.DAYS));
+
+        String corpo = mockMvc.perform(get("/usuarios/me/notificacoes")
+                        .header("Authorization", tokenDe(alvo)))
+                .andExpect(status().isOk())
+                // mais recente primeiro: LIMITACAO
+                .andExpect(jsonPath("$.notificacoes[0].tipo").value("PUNICAO_LIMITACAO"))
+                .andExpect(jsonPath("$.notificacoes[0].titulo")
+                        .value("Limitação aplicada à sua conta"))
+                .andExpect(jsonPath("$.notificacoes[0].mensagem",
+                        org.hamcrest.Matchers.containsString("Tipo: Limitação")))
+                .andExpect(jsonPath("$.notificacoes[0].mensagem",
+                        org.hamcrest.Matchers.containsString("Restrição: Criar organizações")))
+                .andExpect(jsonPath("$.notificacoes[0].mensagem",
+                        org.hamcrest.Matchers.containsString("Válida até")))
+                // advertência: sem data de expiração
+                .andExpect(jsonPath("$.notificacoes[1].tipo").value("ADVERTENCIA"))
+                .andExpect(jsonPath("$.notificacoes[1].titulo").value("Advertência registrada"))
+                .andExpect(jsonPath("$.notificacoes[1].mensagem",
+                        org.hamcrest.Matchers.containsString("Tipo: Advertência")))
+                .andExpect(jsonPath("$.notificacoes[1].mensagem",
+                        org.hamcrest.Matchers.containsString("Sem data de expiração")))
+                .andReturn().getResponse().getContentAsString();
+
+        // Nenhum rotulo ENUM cru (ou sem acentuacao) no corpo das notificacoes
+        assertFalse(corpo.contains("LIMITACAO aplicada"));
+        assertFalse(corpo.contains("Sem data de expiracao"));
+        assertFalse(corpo.contains("Advertencia registrada"));
     }
 
     @Test
