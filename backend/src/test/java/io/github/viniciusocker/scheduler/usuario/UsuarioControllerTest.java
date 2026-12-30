@@ -71,6 +71,38 @@ class UsuarioControllerTest {
     }
 
     @Test
+    @DisplayName("Deve retornar 200 OK com o perfil atualizado ao editar o proprio perfil (PATCH /usuarios/me)")
+    void deveAtualizarOMeuPerfil() {
+        UUID id = UUID.randomUUID();
+        Instant agora = Instant.now();
+        Usuario usuario = Usuario.builder()
+                .id(id)
+                .nome("Vinicius")
+                .sobrenome("Fagundes")
+                .email("vinicius@exemplo.com")
+                .senhaHash("hash")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(Set.of(PapelGlobal.USUARIO))
+                .criadoEm(agora)
+                .alteradoEm(agora)
+                .build();
+
+        var request = new io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.AtualizarMeuPerfilRequest(
+                "Novo Nome", "Novo Sobrenome");
+        var perfilAtualizado = new PerfilUsuarioResponse(
+                id, "Novo Nome", "Novo Sobrenome", "vinicius@exemplo.com",
+                StatusUsuario.ATIVO, Set.of(PapelGlobal.USUARIO), agora, agora);
+        when(usuarioService.atualizarMeuPerfil(usuario, request)).thenReturn(perfilAtualizado);
+
+        ResponseEntity<PerfilUsuarioResponse> response = usuarioController.atualizarMeuPerfil(request, usuario);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("Novo Nome", response.getBody().nome());
+        assertEquals("Novo Sobrenome", response.getBody().sobrenome());
+        verify(usuarioService).atualizarMeuPerfil(usuario, request);
+    }
+
+    @Test
     @DisplayName("Deve retornar 200 OK com lista vazia e zero strikes quando o usuario nao possuir punicoes")
     void deveRetornarListaVaziaDePunicoes() {
         Usuario usuario = Usuario.builder().id(UUID.randomUUID()).build();

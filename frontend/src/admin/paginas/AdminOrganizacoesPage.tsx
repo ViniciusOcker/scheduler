@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { extrairErroApi } from '../../comum/api/problemDetail';
 import { useAuth } from '../../comum/contextos/AuthContext';
+import { EmailMascarado } from '../../comum/componentes/EmailMascarado';
 import { adminService } from '../servicos/adminService';
 import type {
   AdminOrganizacaoResponse,
@@ -187,7 +188,7 @@ export function AdminOrganizacoesPage() {
                 <div>
                   <strong>{org.nome}</strong>
                   <div style={{ fontSize: '0.85rem', color: 'var(--cor-texto-suave)' }}>
-                    Dono: {org.donoEmail}
+                    Dono: <EmailMascarado email={org.donoEmail} />
                   </div>
                   <div
                     style={{

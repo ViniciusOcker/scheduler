@@ -17,6 +17,11 @@ interface AuthContextData {
   carregando: boolean;
   login: (credenciais: LoginRequest) => Promise<void>;
   logout: () => void;
+  /**
+   * Atualizacao imediata do usuario em memoria (apos autoedicao de perfil ou
+   * qualquer mutacao do proprio usuario) — evita F5 para refletir os novos dados.
+   */
+  atualizarUsuario: (novoUsuario: PerfilUsuario) => void;
 }
 
 const AuthContext = createContext<AuthContextData | undefined>(undefined);
@@ -51,6 +56,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsuario(perfil);
   }, []);
 
+  const atualizarUsuario = useCallback((novoUsuario: PerfilUsuario) => {
+    setUsuario(novoUsuario);
+  }, []);
+
   const valor = useMemo(
     () => ({
       usuario,
@@ -58,8 +67,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       carregando,
       login,
       logout,
+      atualizarUsuario,
     }),
-    [usuario, carregando, login, logout]
+    [usuario, carregando, login, logout, atualizarUsuario]
   );
 
   return <AuthContext.Provider value={valor}>{children}</AuthContext.Provider>;

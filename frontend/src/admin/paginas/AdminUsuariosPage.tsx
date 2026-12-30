@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { extrairErroApi } from '../../comum/api/problemDetail';
 import { useAuth } from '../../comum/contextos/AuthContext';
+import { EmailMascarado } from '../../comum/componentes/EmailMascarado';
 import {
   PAPEIS_GLOBAIS,
   LABEL_PAPEL_GLOBAL,
+  LABEL_STATUS_USUARIO,
   alternarPapel,
 } from '../../comum/utils/papeis';
 import { adminService } from '../servicos/adminService';
@@ -255,106 +257,86 @@ export function AdminUsuariosPage() {
         <p className="subtitulo">Nenhum usuário encontrado.</p>
       ) : (
         <>
-          <ul
-            style={{
-              listStyle: 'none',
-              padding: 0,
-              margin: 0,
-              display: 'grid',
-              gap: '0.75rem',
-            }}
-          >
-            {usuarios.map((usuario) => (
-              <li
-                key={usuario.id}
-                style={{
-                  border: '1px solid var(--cor-borda)',
-                  background: 'var(--cor-superficie-elevada)',
-                  borderRadius: 'var(--raio-md)',
-                  padding: '1rem',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '1rem',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div>
-                  <strong>
-                    {usuario.nome} {usuario.sobrenome}
-                  </strong>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--cor-texto-suave)' }}>
-                    {usuario.email}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '0.78rem',
-                      color: 'var(--cor-texto-secundario)',
-                      marginTop: '0.25rem',
-                    }}
-                  >
-                    Criado em: {new Date(usuario.criadoEm).toLocaleString('pt-BR')} •
-                    Alterado em: {new Date(usuario.alteradoEm).toLocaleString('pt-BR')}
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {usuario.papeisGlobais.map((papel) => (
-                    <span
-                      key={papel}
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: 'var(--raio-pill)',
-                        border: '1px solid var(--cor-borda-forte)',
-                        background: 'var(--cor-primaria-suave)',
-                        color: 'var(--cor-primaria-texto)',
-                      }}
-                    >
-                      {papel}
-                    </span>
-                  ))}
-                  <span className="badge-status">{usuario.status}</span>
-                  {podeOperar && (
-                    <button
-                      type="button"
-                      className="btn-secundario"
-                      style={{ padding: '0.5rem 0.95rem' }}
-                      onClick={() => abrirEdicao(usuario)}
-                    >
-                      Editar
-                    </button>
-                  )}
-                  {podeGerenciarPapeis && (
-                    <button
-                      type="button"
-                      className="btn-secundario"
-                      style={{ padding: '0.5rem 0.95rem' }}
-                      onClick={() => abrirPapeis(usuario)}
-                    >
-                      Papeis
-                    </button>
-                  )}
-                  {podeOperar && (
-                    <Link
-                      to={`/admin/punicoes?tipoAlvo=USUARIO&alvoId=${usuario.id}`}
-                      className="btn-secundario"
-                    >
-                      Punições
-                    </Link>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+          {/* Tabela responsiva: em telas estreitas o wrapper rola na horizontal */}
+          <div className="table-wrapper">
+            <table className="tabela-admin">
+              <thead>
+                <tr>
+                  <th>Usuário</th>
+                  <th>Papéis Globais</th>
+                  <th>Status</th>
+                  <th>Datas</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {usuarios.map((usuario) => (
+                  <tr key={usuario.id}>
+                    <td>
+                      <strong>
+                        {usuario.nome} {usuario.sobrenome}
+                      </strong>
+                      <div className="tabela-celula-suave">
+                        <EmailMascarado email={usuario.email} />
+                      </div>
+                    </td>
+                    <td>
+                      <div className="tabela-papeis">
+                        {usuario.papeisGlobais.map((papel) => (
+                          <span key={papel} className="badge-papel">
+                            {LABEL_PAPEL_GLOBAL[papel]}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td>
+                      <span className="badge-status">
+                        {LABEL_STATUS_USUARIO[usuario.status]}
+                      </span>
+                    </td>
+                    <td className="tabela-celula-datas">
+                      <span>
+                        Criado: {new Date(usuario.criadoEm).toLocaleString('pt-BR')}
+                      </span>
+                      <span>
+                        Alterado: {new Date(usuario.alteradoEm).toLocaleString('pt-BR')}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="tabela-acoes">
+                        {podeOperar && (
+                          <button
+                            type="button"
+                            className="btn-secundario"
+                            onClick={() => abrirEdicao(usuario)}
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {podeGerenciarPapeis && (
+                          <button
+                            type="button"
+                            className="btn-secundario"
+                            onClick={() => abrirPapeis(usuario)}
+                          >
+                            Papéis
+                          </button>
+                        )}
+                        {podeOperar && (
+                          <Link
+                            to={`/admin/punicoes?tipoAlvo=USUARIO&alvoId=${usuario.id}`}
+                            className="btn-secundario"
+                          >
+                            Punições
+                          </Link>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           {totalPages > 1 && (
             <div
@@ -460,7 +442,7 @@ export function AdminUsuariosPage() {
                 />
               </div>
               <div className="campo">
-                <label>Papés administrativos iniciais (opcional)</label>
+                <label>Papéis administrativos iniciais (opcional)</label>
                 <GrupoPapeis
                   selecionados={papeisCriacao}
                   onAlternar={(papeis) => setPapeisCriacao(papeis)}

@@ -63,45 +63,59 @@
   line-height: 1.5;
 }
 
-// Paleta Dark automática pelo sistema operacional
+// Paleta Dark: aplicada quando o usuario escolhe "Escuro" (data-theme) ou,
+// no padrao "Sistema", quando o sistema operacional pede escuro. O atributo
+// data-theme e definido antes do primeiro paint pelo script inline do
+// index.html (sem flash de tema errado).
+@mixin paleta-escura {
+  --cor-fundo: #0d0f12;
+  --cor-superficie: #15181d;
+  --cor-superficie-elevada: #1c2026;
+  --cor-superficie-hover: #22272f;
+  --cor-superficie-vidro: rgba(21, 24, 29, 0.78);
+
+  --cor-borda: #262b33;
+  --cor-borda-forte: #343b46;
+  --cor-borda-input: #343b46;
+
+  --cor-texto: #f1f3f5;
+  --cor-texto-secundario: #a4adb9;
+  --cor-texto-suave: #7d8794;
+
+  --cor-primaria: #4c8bf5;
+  --cor-primaria-hover: #6ea2f8;
+  --cor-primaria-suave: rgba(76, 139, 245, 0.14);
+  --cor-primaria-texto: #7aaeff;
+  --cor-sobre-primaria: #0d1117;
+
+  --cor-erro: #f28b82;
+  --cor-erro-bg: rgba(217, 48, 37, 0.14);
+  --cor-erro-borda: rgba(242, 139, 130, 0.3);
+  --cor-erro-texto: #f6aea9;
+
+  --cor-sucesso: #81c995;
+  --cor-sucesso-bg: rgba(24, 128, 56, 0.16);
+  --cor-sucesso-borda: rgba(129, 201, 149, 0.28);
+  --cor-sucesso-texto: #a8dab5;
+
+  --cor-aviso-bg: rgba(249, 171, 0, 0.14);
+  --cor-aviso-borda: rgba(253, 214, 99, 0.3);
+  --cor-aviso-texto: #fde293;
+
+  --sombra-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.28);
+  --sombra-foco: 0 0 0 3px rgba(76, 139, 245, 0.28);
+}
+
+// Escolha explicita do usuario (SeletorTema no header)
+:root[data-theme='escuro'] {
+  @include paleta-escura;
+}
+
+// Padrao "Sistema": segue o prefers-color-scheme, salvo escolha explicita
+// em "Claro" (data-theme='claro' anula a media query).
 @media (prefers-color-scheme: dark) {
-  :root {
-    --cor-fundo: #0d0f12;
-    --cor-superficie: #15181d;
-    --cor-superficie-elevada: #1c2026;
-    --cor-superficie-hover: #22272f;
-    --cor-superficie-vidro: rgba(21, 24, 29, 0.78);
-
-    --cor-borda: #262b33;
-    --cor-borda-forte: #343b46;
-    --cor-borda-input: #343b46;
-
-    --cor-texto: #f1f3f5;
-    --cor-texto-secundario: #a4adb9;
-    --cor-texto-suave: #7d8794;
-
-    --cor-primaria: #4c8bf5;
-    --cor-primaria-hover: #6ea2f8;
-    --cor-primaria-suave: rgba(76, 139, 245, 0.14);
-    --cor-primaria-texto: #7aaeff;
-    --cor-sobre-primaria: #0d1117;
-
-    --cor-erro: #f28b82;
-    --cor-erro-bg: rgba(217, 48, 37, 0.14);
-    --cor-erro-borda: rgba(242, 139, 130, 0.3);
-    --cor-erro-texto: #f6aea9;
-
-    --cor-sucesso: #81c995;
-    --cor-sucesso-bg: rgba(24, 128, 56, 0.16);
-    --cor-sucesso-borda: rgba(129, 201, 149, 0.28);
-    --cor-sucesso-texto: #a8dab5;
-
-    --cor-aviso-bg: rgba(249, 171, 0, 0.14);
-    --cor-aviso-borda: rgba(253, 214, 99, 0.3);
-    --cor-aviso-texto: #fde293;
-
-    --sombra-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.28);
-    --sombra-foco: 0 0 0 3px rgba(76, 139, 245, 0.28);
+  :root:not([data-theme='claro']) {
+    @include paleta-escura;
   }
 }
 
@@ -197,7 +211,9 @@ body {
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 10;
+  // Acima do conteudo rolado e da sidebar (z-index automatico) e do painel do
+  // sino; abaixo dos modais (50/60) e do drawer de navegacao (70/80).
+  z-index: 30;
   height: 60px;
   background: var(--cor-superficie-vidro);
   backdrop-filter: blur(12px);
@@ -207,12 +223,84 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+}
+
+.app-header-esquerda {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.app-header-acoes {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+// Hamburger do drawer de navegacao: visivel apenas em telas estreitas
+// (ligado/desligado pelas media queries no fim deste arquivo).
+.app-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  background: transparent;
+  border: 1px solid var(--cor-borda-input);
+  border-radius: var(--raio-sm);
+  color: var(--cor-texto);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--cor-superficie-hover);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--sombra-foco);
+  }
+}
+
+// Seletor de tema (Claro/Escuro/Sistema) no header
+.seletor-tema {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+
+  select {
+    padding: 0.4rem 0.6rem;
+    background: var(--cor-superficie);
+    color: var(--cor-texto);
+    border: 1px solid var(--cor-borda-input);
+    border-radius: var(--raio-sm);
+    font-size: 0.82rem;
+    font-family: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--sombra-foco);
+    }
+  }
+}
+
+.seletor-tema-rotulo {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cor-texto-secundario);
 }
 
 .app-usuario-info {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--cor-texto);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-sair {
@@ -506,6 +594,127 @@ body {
   text-transform: uppercase;
   padding: 0.22rem 0.65rem;
   border-radius: var(--raio-pill);
+  white-space: nowrap;
+}
+
+// ---------------------------------------------------------------------------
+// Tabelas administrativas responsivas (AdminUsuariosPage e afins): o wrapper
+// role na horizontal em telas estreitas, mantendo a tabela legivel sem quebrar
+// o layout.
+// ---------------------------------------------------------------------------
+.table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-md);
+}
+
+.tabela-admin {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+
+  th,
+  td {
+    text-align: left;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--cor-borda);
+    vertical-align: top;
+  }
+
+  th {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--cor-texto-suave);
+    background: var(--cor-superficie-elevada);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tbody tr:hover td {
+    background: var(--cor-superficie-hover);
+  }
+}
+
+.tabela-celula-suave {
+  font-size: 0.85rem;
+  color: var(--cor-texto-suave);
+  margin-top: 0.2rem;
+}
+
+.tabela-papeis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.badge-papel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--raio-pill);
+  border: 1px solid var(--cor-borda-forte);
+  background: var(--cor-primaria-suave);
+  color: var(--cor-primaria-texto);
+  white-space: nowrap;
+}
+
+.tabela-celula-datas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--cor-texto-secundario);
+  white-space: nowrap;
+}
+
+.tabela-acoes {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+
+  .btn-secundario {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.82rem;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// E-mail mascarado (privacidade por padrao): valor + botao de olho.
+// ---------------------------------------------------------------------------
+.email-mascarado {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.email-mascarado-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.25rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--raio-sm);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: var(--cor-superficie-hover);
+  }
+}
+
+.titulo-secao {
+  margin: 1.75rem 0 0.25rem;
+  font-size: 1.05rem;
 }
 
 .lista-dados {
@@ -1103,5 +1312,121 @@ body {
   &:has(input:checked) {
     border-color: var(--cor-primaria);
     background: var(--cor-primaria-suave);
+  }
+}
+
+// ==========================================
+// Responsividade — 5 breakpoints
+// ==========================================
+// >= 1536px ........ desktop largo: sidebar 260px, conteudo centralizado 1280px
+// 1280-1535px ...... desktop padrao: sidebar ~250px
+// 1024-1279px ...... notebook: sidebar ~220px
+// 640-1023px ....... tablet: sidebar vira drawer compacto, conteudo 2 colunas
+// < 640px .......... mobile: drawer (hamburger no header), header compacto
+
+// Desktop largo: conteudo centralizado mais amplo
+@media (min-width: 1536px) {
+  .app-sidebar {
+    width: 260px;
+  }
+
+  .app-main {
+    max-width: 1280px;
+  }
+}
+
+// Desktop padrao (1280-1535): sidebar ~250px
+@media (min-width: 1280px) and (max-width: 1535px) {
+  .app-sidebar {
+    width: 250px;
+  }
+}
+
+// Notebook (1024-1279): sidebar ~220px
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .app-sidebar {
+    width: 220px;
+  }
+}
+
+// Tablet e mobile (< 1024): a sidebar vira drawer off-canvas controlado pelo
+// hamburger do header; o overlay escurece o conteudo e fecha ao clicar.
+@media (max-width: 1023px) {
+  .app-menu-toggle {
+    display: inline-flex;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 80;
+    width: min(300px, 85vw);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s ease;
+    overflow-y: auto;
+  }
+
+  .app-sidebar-aberta {
+    transform: translateX(0);
+    visibility: visible;
+    box-shadow: var(--sombra-card);
+  }
+
+  .app-sidebar-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .app-header {
+    padding: 0 1rem;
+  }
+
+  .app-main {
+    padding: 1.25rem 1rem;
+  }
+}
+
+// Tablet (640-1023): drawer um pouco mais estreito e conteudo de painel em
+// duas colunas (listas de dados e pagina de perfil aproveitam a largura).
+@media (min-width: 640px) and (max-width: 1023px) {
+  .app-sidebar {
+    width: min(260px, 70vw);
+  }
+
+  .container-painel {
+    max-width: none;
+  }
+
+  .lista-dados {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// Mobile (< 640): header e paineis mais compactos
+@media (max-width: 639px) {
+  .seletor-tema-rotulo {
+    display: none;
+  }
+
+  .app-header {
+    padding: 0 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .app-header-acoes {
+    gap: 0.5rem;
+  }
+
+  .container-painel {
+    padding: 1rem 0.75rem;
+  }
+
+  .card {
+    padding: 1.25rem;
   }
 }

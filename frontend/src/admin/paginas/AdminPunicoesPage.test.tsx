@@ -77,6 +77,7 @@ describe('AdminPunicoesPage (revogar x perdoar)', () => {
       carregando: false,
       login: vi.fn(),
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
   });
 
@@ -153,6 +154,7 @@ describe('AdminPunicoesPage (revogar x perdoar)', () => {
       carregando: false,
       login: vi.fn(),
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
     vi.mocked(adminService.listarHistoricoPunicoes).mockResolvedValue([
       punicao({ id: 'limitacao', tipo: 'LIMITACAO' }),

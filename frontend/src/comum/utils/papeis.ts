@@ -1,4 +1,4 @@
-import type { PapelGlobal } from '../../usuario/tipos/usuario.types';
+import type { PapelGlobal, StatusUsuario } from '../../usuario/tipos/usuario.types';
 
 /** Papeis globais na ordem de exibicao (UI administrativa). */
 export const PAPEIS_GLOBAIS: PapelGlobal[] = ['USUARIO', 'OPERADOR', 'AUDITOR', 'SYSADMIN'];
@@ -9,6 +9,13 @@ export const LABEL_PAPEL_GLOBAL: Record<PapelGlobal, string> = {
   OPERADOR: 'Operador',
   AUDITOR: 'Auditor',
   SYSADMIN: 'Administrador do sistema',
+};
+
+/** Rotulos pt-BR do status da conta (evita expor o ENUM cru na interface). */
+export const LABEL_STATUS_USUARIO: Record<StatusUsuario, string> = {
+  ATIVO: 'Ativo',
+  INATIVO: 'Inativo',
+  EXCLUIDO: 'Excluído',
 };
 
 export function formatarPapelGlobal(papel: PapelGlobal): string {

@@ -12,7 +12,7 @@ Pacotes organizados por domínio (*package by feature* — ver ADR 0001), sob `i
 | `usuario` | `Usuario`, `UsuarioRepository`, `UsuarioService`, `AuthController` (`/auth`), `UsuarioController` (`/usuarios`), `AdminUsuarioController` (`/admin/usuarios`), `UsuarioCicloVidaScheduler`, enums `PapelGlobal` e `StatusUsuario`, DTOs (`dto/AuthDtos`) e exceções próprias. |
 | `organizacao` | `Organizacao`, `MembroOrganizacao`, `ConviteOrganizacao`, `AuditoriaOrganizacao` e repositórios; `OrganizacaoService`; controllers `OrganizacaoController` (`/organizacoes`), `ConviteController` (`/convites`) e `AdminOrganizacaoController` (`/admin/organizacoes`); `OrganizacaoCicloVidaScheduler`; eventos `evento/OrganizacaoEvento` + `AuditoriaOrganizacaoListener` (persistem auditoria de forma imutável); DTOs (`dto/OrganizacaoDtos`), enums `PapelOrganizacao`, `StatusOrganizacao`, `StatusConvite`, `TipoAcaoAuditoria` e exceções. |
 | `punicao` | `Punicao`, `PunicaoRepository`, `PunicaoService`, `AdminPunicaoController` (`/admin/punicoes`), enums `TipoAlvoPunicao`, `TipoPunicao`, `RestricaoFuncional`, `StatusPunicao` (`ATIVA`/`PERDOADA`/`REVOGADA`), DTOs e exceções. |
-| `notificacao` | `Notificacao`, `NotificacaoRepository`, `NotificacaoService`, `NotificacaoController` (`/usuarios/me/notificacoes`), enum `TipoNotificacao`, DTOs (`dto/NotificacaoDtos`) e `excecao/NotificacaoNaoEncontradaException`. Emissão automática a partir de `PunicaoService` (aplicação/perdão). |
+| `notificacao` | `Notificacao`, `NotificacaoRepository`, `NotificacaoService`, `NotificacaoController` (`/usuarios/me/notificacoes`), enum `TipoNotificacao`, DTOs (`dto/NotificacaoDtos`) e `excecao/NotificacaoNaoEncontradaException`. Emissão automática a partir de `PunicaoService` (aplicação/perdão/revogação) e `OrganizacaoService` (convite, membros, papéis, posse, renomeação, exclusão/restauração). |
 | `sistema` | `AdminSistemaController` (`/admin/sistema`), `CheckSystemService` (saúde da API/banco, uptime e estatísticas globais) e DTOs (`dto/SistemaDtos`). |
 
 Nomes de domínio em português sem acento; sufixos técnicos em inglês (ver ADR 0002).
@@ -85,6 +85,7 @@ A entrada da aplicação inspeciona `args` **antes** de subir o Spring e segue u
 | `POST` | `/auth/registrar` | Cadastra usuário (papel base `USUARIO`, status `ATIVO`); retorna `201` + `Location: /usuarios/{id}` |
 | `POST` | `/auth/login` | Autentica e retorna token JWT |
 | `GET` | `/usuarios/me` | Perfil do usuário autenticado |
+| `PATCH` | `/usuarios/me` | Autoedição do perfil: atualiza apenas nome/sobrenome (e-mail é a identidade de acesso e senha tem fluxo próprio); escopo sempre definido pelo principal da requisição; `400` com mapa de erros para campos inválidos |
 | `GET` | `/usuarios/buscar` | Busca paginada de usuários ativos por nome/sobrenome/e-mail (termo mínimo de 3 caracteres) |
 | `GET` | `/usuarios/me/punicoes` | `HistoricoPunicoesResponse`: contagem de `strikes` + punições ativas/históricas do usuário autenticado (tipo, restrição, motivo, `ativa`, `status` `ATIVA`/`PERDOADA`/`REVOGADA`, datas e motivos de perdão/revogação), escopadas pelo próprio `Usuario` principal |
 | `GET` | `/admin/usuarios` | Listagem paginada administrativa com filtros `termo`, `status`, `papel` |

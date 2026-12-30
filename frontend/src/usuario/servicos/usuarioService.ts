@@ -1,5 +1,6 @@
 import { httpClient } from '../../comum/api/httpClient';
 import type {
+  AtualizarMeuPerfilRequest,
   LoginRequest,
   HistoricoPunicoesResponse,
   PerfilUsuario,
@@ -20,6 +21,12 @@ export const usuarioService = {
 
   async buscarMeuPerfil(): Promise<PerfilUsuario> {
     const { data } = await httpClient.get<PerfilUsuario>('/usuarios/me');
+    return data;
+  },
+
+  /** Autoedicao do perfil proprio: apenas nome/sobrenome (PATCH /usuarios/me). */
+  async atualizarMeuPerfil(dados: AtualizarMeuPerfilRequest): Promise<PerfilUsuario> {
+    const { data } = await httpClient.patch<PerfilUsuario>('/usuarios/me', dados);
     return data;
   },
 

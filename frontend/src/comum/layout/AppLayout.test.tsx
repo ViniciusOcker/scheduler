@@ -79,6 +79,7 @@ describe('AppLayout', () => {
       carregando: false,
       login: vi.fn(),
       logout: vi.fn(),
+      atualizarUsuario: vi.fn(),
     });
     vi.mocked(notificacaoService.listarMinhas).mockResolvedValue({
       naoLidas: 0,
@@ -133,6 +134,7 @@ describe('AppLayout', () => {
       carregando: false,
       login: vi.fn(),
       logout,
+      atualizarUsuario: vi.fn(),
     });
     vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue(
       historico([punicao({ tipo: 'BLOQUEIO_TEMPORARIO', restricao: null, motivo: 'Conduta' })])
@@ -193,5 +195,46 @@ describe('AppLayout', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('hamburger abre o drawer de navegacao e o overlay o fecha', async () => {
+    vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue(historico([]));
+    const user = userEvent.setup();
+
+    renderarLayout();
+
+    const botao = await screen.findByRole('button', { name: 'Abrir menu' });
+    expect(botao.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.app-sidebar-overlay')).toBeNull();
+
+    await user.click(botao);
+    expect(botao.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.app-sidebar-overlay')).toBeTruthy();
+    expect(
+      document.querySelector('.app-sidebar')?.classList.contains('app-sidebar-aberta')
+    ).toBe(true);
+
+    // Clicar no overlay fecha o drawer
+    const overlay = document.querySelector('.app-sidebar-overlay') as HTMLElement;
+    await user.click(overlay);
+    expect(botao.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.app-sidebar-overlay')).toBeNull();
+  });
+
+  it('navegar por um item do menu fecha o drawer', async () => {
+    vi.mocked(usuarioService.buscarMinhasPunicoes).mockResolvedValue(historico([]));
+    const user = userEvent.setup();
+
+    renderarLayout();
+
+    await user.click(await screen.findByRole('button', { name: 'Abrir menu' }));
+    expect(document.querySelector('.app-sidebar-overlay')).toBeTruthy();
+
+    await user.click(screen.getByRole('link', { name: 'Meu Perfil' }));
+
+    expect(document.querySelector('.app-sidebar-overlay')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Abrir menu' }).getAttribute('aria-expanded')
+    ).toBe('false');
   });
 });

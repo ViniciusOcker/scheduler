@@ -286,6 +286,59 @@ class UsuarioServiceTest {
         assertEquals("maria@exemplo.com", resultado.getContent().get(0).email());
     }
 
+    // ------------------------------------------------- autoedicao de perfil
+
+    @Test
+    @DisplayName("atualizarMeuPerfil deve atualizar apenas nome/sobrenome mantendo e-mail, senha e papeis")
+    void atualizarMeuPerfilDeveAtualizarApenasDadosBasicos() {
+        UUID id = UUID.randomUUID();
+        Usuario autenticado = Usuario.builder()
+                .id(id)
+                .nome("Antigo").sobrenome("Nome")
+                .email("eu@exemplo.com").senhaHash("hash-inalterado")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(new HashSet<>(Set.of(PapelGlobal.USUARIO)))
+                .build();
+        Usuario persistido = Usuario.builder()
+                .id(id)
+                .nome("Antigo").sobrenome("Nome")
+                .email("eu@exemplo.com").senhaHash("hash-inalterado")
+                .status(StatusUsuario.ATIVO)
+                .papeisGlobais(new HashSet<>(Set.of(PapelGlobal.USUARIO)))
+                .build();
+        when(usuarioRepository.findByIdAndStatusNot(id, StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(persistido));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PerfilUsuarioResponse atualizado = usuarioService.atualizarMeuPerfil(autenticado,
+                new AtualizarMeuPerfilRequest("  Novo  ", "  Sobrenome  "));
+
+        assertEquals("Novo", atualizado.nome());
+        assertEquals("Sobrenome", atualizado.sobrenome());
+        assertEquals("eu@exemplo.com", atualizado.email());
+        assertEquals(Set.of(PapelGlobal.USUARIO), atualizado.papeisGlobais());
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(captor.capture());
+        assertEquals("hash-inalterado", captor.getValue().getSenhaHash());
+    }
+
+    @Test
+    @DisplayName("atualizarMeuPerfil deve falhar quando o usuario nao existe ou esta excluido")
+    void atualizarMeuPerfilDeveFalharQuandoNaoExiste() {
+        Usuario autenticado = Usuario.builder()
+                .id(UUID.randomUUID())
+                .nome("Qualquer").sobrenome("Um")
+                .email("qualquer@exemplo.com").senhaHash("hash")
+                .status(StatusUsuario.ATIVO)
+                .build();
+        when(usuarioRepository.findByIdAndStatusNot(any(), any())).thenReturn(Optional.empty());
+
+        assertThrows(UsuarioNaoEncontradaException.class, () -> usuarioService.atualizarMeuPerfil(
+                autenticado, new AtualizarMeuPerfilRequest("Novo", "Usuario")));
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
     // ------------------------------------------------- IAM administrativo (temporario)
 
     @Test

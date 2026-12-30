@@ -3,8 +3,10 @@ package io.github.viniciusocker.scheduler.usuario;
 import io.github.viniciusocker.scheduler.punicao.PunicaoService;
 import io.github.viniciusocker.scheduler.punicao.TipoAlvoPunicao;
 import io.github.viniciusocker.scheduler.punicao.dto.PunicaoDtos.HistoricoPunicoesResponse;
+import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.PerfilUsuarioResponse;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.UsuarioResumoResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +14,8 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,6 +31,18 @@ public class UsuarioController {
     @GetMapping("/me")
     public ResponseEntity<PerfilUsuarioResponse> meuPerfil(@AuthenticationPrincipal Usuario usuario) {
         return ResponseEntity.ok(usuarioService.buscarPerfil(usuario));
+    }
+
+    /**
+     * Autoedicao do perfil: apenas nome/sobrenome. O escopo e sempre definido
+     * pelo principal da requisicao (PATCH /usuarios/me), portanto nenhum
+     * usuario consegue editar o perfil de outro.
+     */
+    @PatchMapping("/me")
+    public ResponseEntity<PerfilUsuarioResponse> atualizarMeuPerfil(
+            @Valid @RequestBody AuthDtos.AtualizarMeuPerfilRequest request,
+            @AuthenticationPrincipal Usuario usuario) {
+        return ResponseEntity.ok(usuarioService.atualizarMeuPerfil(usuario, request));
     }
 
     /**
