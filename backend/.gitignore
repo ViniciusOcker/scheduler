@@ -4,6 +4,9 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+# Logs estruturados do logback (perfil dev sem LOG_DIR configurado)
+logs/
+
 ### STS ###
 .apt_generated
 .classpath
