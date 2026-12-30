@@ -8,9 +8,14 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Slf4j
 @SpringBootApplication
+// Habilita os @Scheduled dos jobs de ciclo de vida (inativação/purga). Sem esta
+// anotação os jobs eram registrados mas nunca executados — anomalias de
+// registros EXCLUIDOS além do prazo acumulavam-se indefinidamente.
+@EnableScheduling
 public class SchedulerApplication {
 
 	public static void main(String[] args) {

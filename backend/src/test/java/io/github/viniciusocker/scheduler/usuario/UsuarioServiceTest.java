@@ -1,5 +1,8 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
 import io.github.viniciusocker.scheduler.usuario.dto.AdminUsuarioDtos.*;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos.*;
@@ -41,6 +44,9 @@ class UsuarioServiceTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private AuditoriaLogService auditoriaLog;
 
     @InjectMocks
     private UsuarioService usuarioService;
@@ -200,6 +206,74 @@ class UsuarioServiceTest {
         assertThrows(CredenciaisInvalidasException.class, () -> usuarioService.autenticar(request));
 
         verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    @DisplayName("Login bem-sucedido gera evento de auditoria LOGIN_SUCESSO com ator e e-mail")
+    void loginSucessoDeveGerarAuditoria() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = Usuario.builder()
+                .id(id)
+                .nome("Vinicius")
+                .sobrenome("Fagundes")
+                .email("vinicius@exemplo.com")
+                .senhaHash("$2a$10$hashSalvo")
+                .status(StatusUsuario.ATIVO)
+                .build();
+        when(usuarioRepository.findByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("SenhaForte123", "$2a$10$hashSalvo")).thenReturn(true);
+        when(jwtService.gerarToken(id, usuario.getPapeisGlobais())).thenReturn("jwt.token");
+        when(jwtService.getExpiracaoSegundos()).thenReturn(14400L);
+
+        usuarioService.autenticar(new LoginRequest("vinicius@exemplo.com", "SenhaForte123"));
+
+        ArgumentCaptor<EventoAuditoria> captor = ArgumentCaptor.forClass(EventoAuditoria.class);
+        verify(auditoriaLog).registrar(captor.capture());
+        assertEquals(EventosAuditoria.LOGIN_SUCESSO, captor.getValue().eventType());
+        assertEquals(id, captor.getValue().actorUuid());
+        assertEquals(id, captor.getValue().targetUuid());
+        assertEquals("vinicius@exemplo.com", captor.getValue().email());
+    }
+
+    @Test
+    @DisplayName("Toda falha de login gera evento LOGIN_FALHOU (senha incorreta e e-mail inexistente)")
+    void falhaDeLoginDeveGerarAuditoriaComMotivo() {
+        UUID id = UUID.randomUUID();
+        Usuario usuario = Usuario.builder()
+                .id(id)
+                .nome("Vinicius")
+                .sobrenome("Fagundes")
+                .email("vinicius@exemplo.com")
+                .senhaHash("$2a$10$hashSalvo")
+                .status(StatusUsuario.ATIVO)
+                .build();
+        when(usuarioRepository.findByEmailAndStatusNot("vinicius@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("SenhaErrada", "$2a$10$hashSalvo")).thenReturn(false);
+
+        assertThrows(CredenciaisInvalidasException.class,
+                () -> usuarioService.autenticar(new LoginRequest("vinicius@exemplo.com", "SenhaErrada")));
+
+        // Segunda falha: e-mail inexistente (sem ator)
+        when(usuarioRepository.findByEmailAndStatusNot("ninguem@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.empty());
+
+        assertThrows(CredenciaisInvalidasException.class,
+                () -> usuarioService.autenticar(new LoginRequest("ninguem@exemplo.com", "SenhaForte123")));
+
+        // Um unico verify ao final: capturar as duas chamadas sem acumular valores
+        ArgumentCaptor<EventoAuditoria> captor = ArgumentCaptor.forClass(EventoAuditoria.class);
+        verify(auditoriaLog, times(2)).registrar(captor.capture());
+
+        EventoAuditoria senhaIncorreta = captor.getAllValues().get(0);
+        assertEquals(EventosAuditoria.LOGIN_FALHOU, senhaIncorreta.eventType());
+        assertTrue(senhaIncorreta.descricao().contains("senha incorreta"));
+
+        EventoAuditoria emailInexistente = captor.getAllValues().get(1);
+        assertEquals(EventosAuditoria.LOGIN_FALHOU, emailInexistente.eventType());
+        assertNull(emailInexistente.actorUuid());
+        assertTrue(emailInexistente.descricao().contains("nao encontrado"));
     }
 
     @Test

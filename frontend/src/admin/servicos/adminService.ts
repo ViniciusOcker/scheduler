@@ -14,7 +14,9 @@ import type {
   TipoAlvoPunicao,
   FiltrosAdminOrganizacoes,
   AdminOrganizacaoResponse,
-  CheckSystemResponse
+  CheckSystemResponse,
+  IntegridadeCorrecaoResponse,
+  ManutencaoCicloVidaResponse
 } from '../tipos/admin.types';
 
 export const adminService = {
@@ -140,6 +142,34 @@ export const adminService = {
   async checkSystem(): Promise<CheckSystemResponse> {
     const { data } = await httpClient.get<CheckSystemResponse>(
       '/admin/sistema/check'
+    );
+    return data;
+  },
+
+  /**
+   * Verifica a integridade e aplica as correções seguras. `dryRun = true`
+   * (padrão do backend quando o corpo é omitido) apenas diagnostica.
+   */
+  async corrigirIntegridade(dryRun: boolean): Promise<IntegridadeCorrecaoResponse> {
+    const { data } = await httpClient.post<IntegridadeCorrecaoResponse>(
+      '/admin/sistema/integridade/corrigir',
+      { dryRun }
+    );
+    return data;
+  },
+
+  /** Executa manualmente os jobs de ciclo de vida de usuários (SYSADMIN). */
+  async executarManutencaoUsuarios(): Promise<ManutencaoCicloVidaResponse> {
+    const { data } = await httpClient.post<ManutencaoCicloVidaResponse>(
+      '/admin/sistema/manutencao/usuarios'
+    );
+    return data;
+  },
+
+  /** Executa manualmente os jobs de ciclo de vida de organizações (SYSADMIN). */
+  async executarManutencaoOrganizacoes(): Promise<ManutencaoCicloVidaResponse> {
+    const { data } = await httpClient.post<ManutencaoCicloVidaResponse>(
+      '/admin/sistema/manutencao/organizacoes'
     );
     return data;
   },

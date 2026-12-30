@@ -62,6 +62,13 @@ public class SecurityConfig {
                     auth.requestMatchers("/admin/usuarios/**").hasAnyRole("SYSADMIN", "OPERADOR", "AUDITOR");
                     auth.requestMatchers("/admin/punicoes/**").hasAnyRole("SYSADMIN", "OPERADOR");
                     auth.requestMatchers("/admin/sistema/**").hasRole("SYSADMIN");
+                    // Observabilidade: health e Prometheus são públicos para a rede
+                    // interna de observabilidade (Prometheus/Loki no infra-stab);
+                    // demais endpoints do Actuator exigem SYSADMIN. Em produção,
+                    // restrinja /actuator/prometheus por rede/proxy (ver docs).
+                    auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
+                    auth.requestMatchers("/actuator/prometheus").permitAll();
+                    auth.requestMatchers("/actuator/**").hasRole("SYSADMIN");
                     auth.requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll();
                     if (h2ConsoleEnabled) {
                         auth.requestMatchers("/h2-console/**").permitAll();

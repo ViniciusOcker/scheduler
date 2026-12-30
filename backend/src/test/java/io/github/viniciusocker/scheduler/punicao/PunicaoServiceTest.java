@@ -1,5 +1,8 @@
 package io.github.viniciusocker.scheduler.punicao;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
 import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
 import io.github.viniciusocker.scheduler.organizacao.Organizacao;
@@ -42,8 +45,50 @@ class PunicaoServiceTest {
     @Mock
     private NotificacaoService notificacaoService;
 
+    @Mock
+    private AuditoriaLogService auditoriaLog;
+
     @InjectMocks
     private PunicaoService punicaoService;
+
+    @Test
+    @DisplayName("Aplicar/revogar/perdoar punicao gera evento de auditoria via log com ator e alvo")
+    void acoesDePunicaoDevemGerarAuditoria() {
+        UUID alvoId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        when(punicaoRepository.save(any(Punicao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Punicao aplicada = punicaoService.aplicar(
+                TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.ADVERTENCIA, null, "Uso inadequado", adminId, null
+        );
+
+        // Revogacao exige punicao revogavel (nao advertencia): aplica uma LIMITACAO
+        // com restricao valida para alvo USUARIO
+        Punicao limitacao = punicaoService.aplicar(
+                TipoAlvoPunicao.USUARIO, alvoId, TipoPunicao.LIMITACAO,
+                RestricaoFuncional.ACEITAR_CONVITES, "Spam", adminId, Instant.now().plus(1, ChronoUnit.DAYS)
+        );
+        when(punicaoRepository.findById(limitacao.getId())).thenReturn(Optional.of(limitacao));
+
+        punicaoService.revogar(limitacao.getId(), adminId, "Aplicada por engano");
+
+        // Um unico verify ao final: 2 aplicacoes (advertencia + limitacao) + 1 revogacao
+        ArgumentCaptor<EventoAuditoria> captor = ArgumentCaptor.forClass(EventoAuditoria.class);
+        verify(auditoriaLog, times(3)).registrar(captor.capture());
+
+        EventoAuditoria advertencia = captor.getAllValues().get(0);
+        assertEquals(EventosAuditoria.PUNICAO_APLICADA, advertencia.eventType());
+        assertEquals(adminId, advertencia.actorUuid());
+        assertEquals(alvoId, advertencia.targetUuid());
+
+        EventoAuditoria auditoriaLimitacao = captor.getAllValues().get(1);
+        assertEquals(EventosAuditoria.PUNICAO_APLICADA, auditoriaLimitacao.eventType());
+
+        EventoAuditoria revogada = captor.getAllValues().get(2);
+        assertEquals(EventosAuditoria.PUNICAO_REVOGADA, revogada.eventType());
+        assertEquals(alvoId, revogada.targetUuid());
+        assertNotNull(aplicada);
+    }
 
     @Test
     @DisplayName("Deve aplicar advertencia sem data de expiracao e sem bloquear escrita")

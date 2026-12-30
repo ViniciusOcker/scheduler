@@ -145,6 +145,19 @@ Endpoints (sempre escopados ao usuário autenticado):
 
 ---
 
+## Observabilidade e Auditoria
+
+A plataforma expõe métricas, logs estruturados e auditoria via log como fundação de observabilidade (stack Prometheus + Loki + Grafana no `infra-stab`):
+
+- **CheckSystem (três pilares):** o `GET /admin/sistema/check` (somente `SYSADMIN`) cobre **migrações/schema** (status Liquibase: total e último changeset, pendentes, travas de execução interrompida e checksum/drift via `Liquibase.validate()`), **integridade de dados** (varreduras leves: usuário sem papel base `USUARIO`, e-mail duplicado entre contas não excluídas, registros `EXCLUIDO` além da janela de purga de 30 dias, punição expirada ainda `ativa`, membros/convites/auditoria órfãos) e **estatísticas** da plataforma. Métricas de disponibilidade/latência/uptime foram removidas da UI (responsabilidade da stack de observabilidade).
+- **Correção de integridade com dry-run:** `POST /admin/sistema/integridade/corrigir` — corpo `{"dryRun": true}` (padrão quando omitido) apenas diagnostica; `{"dryRun": false}` aplica apenas correções seguras (repõe papel base `USUARIO`, remove membros/convites órfãos). Anomalias informativas (e-mail duplicado, punição expirada, registros além do prazo, auditoria órfã) exigem decisão de negócio ou o job de ciclo de vida.
+- **Manutenção manual (SYSADMIN):** `POST /admin/sistema/manutencao/usuarios` e `.../manutencao/organizacoes` disparam os jobs de ciclo de vida (inativação/exclusão lógica por 180 dias, purga física após 30 dias) e retornam o resumo processado. Os jobs agendados foram habilitados (`@EnableScheduling`) — antes os `@Scheduled` nunca executavam.
+- **Métricas Prometheus:** Actuator + Micrometer expõem `/actuator/prometheus` (público para a rede de observabilidade; demais endpoints do Actuator exigem `SYSADMIN`), com gauges de domínio `scheduler_migracoes_aplicados/pendentes/falhas/checksum_incompativel/status` e `scheduler_integridade_contagem/status/anomalias{tipo}` (atualizados a cada verificação e periodicamente a cada 5 min). Nomes evitam o sufixo `_total` (reservado a contadores pela convenção do Micrometer/Prometheus).
+- **Logs estruturados JSON (Loki):** `logback-spring.xml` emite JSON no console (e arquivo em `LOG_DIR` para o Promtail no `infra-stab`); o perfil `test` usa texto simples.
+- **Auditoria via log (`AuditoriaLogService`):** todo evento crítico gera log estruturado com campos padronizados no MDC — `eventType`, `actorUuid`, `targetUuid`, `clientIp` (respeitando `X-Forwarded-For`/`X-Real-IP`/`ForwardedHeaderFilter`), `userAgent`, `sessionId` (HMAC do token — nunca o JWT cru) e e-mail anonimizado (`emailMascarado` + `emailHash`). Pontos instrumentados: **todo login** (sucesso e falha com motivo), registro, ações de organizações (toda ação da tabela de auditoria também vira log), punições (aplicar/revogar/perdoar/cascata), IAM administrativo, ciclo de vida e verificações de integridade/manutenção. Nenhum PII em texto plano nos logs.
+
+---
+
 ## Como Executar o Ambiente Local
 
 ### 1. Backend (API REST)

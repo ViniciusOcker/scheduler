@@ -1,5 +1,8 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,6 +24,7 @@ public class OrganizacaoCicloVidaScheduler {
     private final MembroOrganizacaoRepository membroRepository;
     private final ConviteOrganizacaoRepository conviteRepository;
     private final AuditoriaOrganizacaoRepository auditoriaRepository;
+    private final AuditoriaLogService auditoriaLog;
 
     @Scheduled(cron = "0 0 3 * * *")
     @Transactional
@@ -35,6 +39,13 @@ public class OrganizacaoCicloVidaScheduler {
             org.excluirLogicamente(agora);
             log.info("[ORG-INATIVIDADE-EXCLUSAO-LOGICA] id={} nome={} ultimaAtividadeEm={} purgaPrevista={}",
                     org.getId(), org.getNome(), org.getUltimaAtividadeEm(), org.getExclusaoFisicaPrevistaPara());
+            auditoriaLog.registrar(new EventoAuditoria(
+                    EventosAuditoria.CICLO_VIDA_ORGANIZACAO_EXCLUIDA_LOGICAMENTE,
+                    null,
+                    org.getId(),
+                    null,
+                    "Organizacao excluida logicamente pelo ciclo de vida (180 dias sem atividade)"
+            ));
         });
 
         organizacaoRepository.saveAll(inativas);
@@ -57,6 +68,13 @@ public class OrganizacaoCicloVidaScheduler {
 
             log.info("[ORG-PURGA-FISICA] id={} nome={} excluidaEm={}",
                     org.getId(), org.getNome(), org.getExcluidaEm());
+            auditoriaLog.registrar(new EventoAuditoria(
+                    EventosAuditoria.CICLO_VIDA_ORGANIZACAO_PURGADA,
+                    null,
+                    org.getId(),
+                    null,
+                    "Organizacao excluida fisicamente pelo ciclo de vida (janela de 30 dias vencida)"
+            ));
         }
 
         return paraExpurgo.size();

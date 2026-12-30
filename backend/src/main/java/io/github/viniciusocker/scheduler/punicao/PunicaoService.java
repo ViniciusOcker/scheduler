@@ -1,5 +1,8 @@
 package io.github.viniciusocker.scheduler.punicao;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
 import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
 import io.github.viniciusocker.scheduler.organizacao.Organizacao;
@@ -44,6 +47,7 @@ public class PunicaoService {
     private final OrganizacaoRepository organizacaoRepository;
     private final UsuarioRepository usuarioRepository;
     private final NotificacaoService notificacaoService;
+    private final AuditoriaLogService auditoriaLog;
 
     @Transactional
     public Punicao aplicar(
@@ -109,6 +113,18 @@ public class PunicaoService {
         log.info("[PUNICAO-APLICADA] id={} alvo={}({}) tipo={} restricao={} admin={} motivo={}",
                 salva.getId(), tipoAlvo, alvoId, tipoEfetivo, restricao, aplicadoPorId, salva.getMotivo());
 
+        // Auditoria via log: ator/alvo identificados por UUID (o e-mail do
+        // administrador seria um lookup adicional sem valor proporcional — a
+        // responsabilização já está no actorUuid e nas notificações).
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.PUNICAO_APLICADA,
+                aplicadoPorId,
+                alvoId,
+                null,
+                "Punicao " + tipoEfetivo + " aplicada a " + tipoAlvo + " " + alvoId
+                        + (restricao != null ? " (restricao " + restricao + ")" : "")
+        ));
+
         notificarPunicao(salva);
 
         // Regra de cascata: bloqueio permanente em usuario dono bloqueia permanentemente
@@ -141,6 +157,16 @@ public class PunicaoService {
         Punicao atualizada = punicaoRepository.save(punicao);
         log.info("[PUNICAO-REVOGADA] id={} alvo={}({}) admin={} motivo={}",
                 atualizada.getId(), atualizada.getTipoAlvo(), atualizada.getAlvoId(), adminId, atualizada.getMotivoRevogacao());
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.PUNICAO_REVOGADA,
+                adminId,
+                atualizada.getAlvoId(),
+                null,
+                "Punicao " + atualizada.getId() + " revogada (alvo "
+                        + atualizada.getTipoAlvo() + " " + atualizada.getAlvoId() + ")"
+        ));
+
         notificarRevogacao(atualizada);
         return atualizada;
     }
@@ -172,6 +198,15 @@ public class PunicaoService {
         Punicao atualizada = punicaoRepository.save(punicao);
         log.info("[PUNICAO-PERDOADA] id={} alvo={}({}) admin={} motivo={}",
                 atualizada.getId(), atualizada.getTipoAlvo(), atualizada.getAlvoId(), adminId, atualizada.getMotivoPerdao());
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.PUNICAO_PERDOADA,
+                adminId,
+                atualizada.getAlvoId(),
+                null,
+                "Punicao " + atualizada.getId() + " perdoada (alvo "
+                        + atualizada.getTipoAlvo() + " " + atualizada.getAlvoId() + ")"
+        ));
 
         notificarPerdao(atualizada);
         return atualizada;
@@ -276,6 +311,18 @@ public class PunicaoService {
 
             log.info("[PUNICAO-CASCATA] BLOQUEIO_PERMANENTE aplicado a organizacao {} (dono bloqueado {})",
                     organizacao.getId(), donoId);
+
+            // Reaproveita o e-mail do dono já carregado para a mensagem de
+            // notificação (sem lookup adicional) no campo anonimizado.
+            auditoriaLog.registrar(new EventoAuditoria(
+                    EventosAuditoria.PUNICAO_APLICADA,
+                    aplicadoPorId,
+                    organizacao.getId(),
+                    emailDono,
+                    "Bloqueio permanente em cascata aplicado a organizacao " + organizacao.getId()
+                            + " (dono bloqueado " + donoId + ")"
+            ));
+
             notificarPunicaoOrganizacao(cascata, organizacao.getNome());
         }
     }
