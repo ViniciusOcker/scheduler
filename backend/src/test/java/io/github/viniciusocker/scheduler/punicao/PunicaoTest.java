@@ -178,4 +178,26 @@ class PunicaoTest {
                 .ativa(false).perdoadaEm(Instant.now()).build();
         assertTrue(perdoada.contaComoStrike(), "Punicao perdoada continua contando como strike");
     }
+
+    @Test
+    @DisplayName("rotulo() devolve rotulos pt-BR legiveis e nunca o ENUM cru")
+    void rotulosDevemSerLegiveis() {
+        assertEquals("Advertência", TipoPunicao.ADVERTENCIA.rotulo());
+        assertEquals("Limitação", TipoPunicao.LIMITACAO.rotulo());
+        assertEquals("Bloqueio temporário", TipoPunicao.BLOQUEIO_TEMPORARIO.rotulo());
+        assertEquals("Bloqueio permanente", TipoPunicao.BLOQUEIO_PERMANENTE.rotulo());
+
+        assertEquals("Criar organizações", RestricaoFuncional.CRIAR_ORGANIZACAO.rotulo());
+        assertEquals("Aceitar convites", RestricaoFuncional.ACEITAR_CONVITES.rotulo());
+        assertEquals("Enviar convites", RestricaoFuncional.ENVIAR_CONVITES.rotulo());
+        assertEquals("Editar dados da organização", RestricaoFuncional.EDITAR_DADOS_ORGANIZACAO.rotulo());
+        assertEquals("Criar novos agendamentos", RestricaoFuncional.CRIAR_NOVOS_AGENDAMENTOS.rotulo());
+
+        for (TipoPunicao tipo : TipoPunicao.values()) {
+            assertNotEquals(tipo.name(), tipo.rotulo(), "Rotulo nao pode expor o ENUM cru");
+        }
+        for (RestricaoFuncional restricao : RestricaoFuncional.values()) {
+            assertNotEquals(restricao.name(), restricao.rotulo(), "Rotulo nao pode expor o ENUM cru");
+        }
+    }
 }

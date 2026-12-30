@@ -1,34 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { notificacaoService } from '../../notificacao/servicos/notificacaoService';
-import type { MinhasNotificacoesResponse } from '../../notificacao/tipos/notificacao.types';
 import { formatarDataHoraPunicao } from '../utils/punicoes';
+import { useNotificacoesWorker } from '../hooks/useNotificacoesWorker';
 
 /**
  * Sino de notificações do header: badge com a contagem de não lidas, painel com a
- * lista recente e ações "Já li" (por item) e "Marcar todas como lidas". Falhas de
+ * lista recente e ações "Já li" (por item) e "Marcar todas como lidas". A lista é
+ * mantida atualizada pelo worker de segundo plano (`useNotificacoesWorker`,
+ * polling periodico + foco/visibilidade) — o badge se atualiza sem F5. Falhas de
  * API são silenciosas (mantém o último estado conhecido) e não bloqueiam a navegação.
  */
 export function SinoNotificacoes() {
-  const [dados, setDados] = useState<MinhasNotificacoesResponse | null>(null);
   const [aberto, setAberto] = useState(false);
-
-  const carregar = useCallback(async () => {
-    try {
-      const resposta = await notificacaoService.listarMinhas();
-      setDados(resposta);
-    } catch {
-      // silencioso: mantém o último estado conhecido
-    }
-  }, []);
-
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  const { notificacoes, naoLidas, recarregar } = useNotificacoesWorker();
 
   async function marcarComoLida(notificacaoId: string) {
     try {
       await notificacaoService.marcarComoLida(notificacaoId);
-      await carregar();
+      await recarregar();
     } catch {
       // silencioso
     }
@@ -37,14 +26,11 @@ export function SinoNotificacoes() {
   async function marcarTodasComoLidas() {
     try {
       await notificacaoService.marcarTodasComoLidas();
-      await carregar();
+      await recarregar();
     } catch {
       // silencioso
     }
   }
-
-  const naoLidas = dados?.naoLidas ?? 0;
-  const notificacoes = dados?.notificacoes ?? [];
 
   return (
     <div className="sino-notificacoes">

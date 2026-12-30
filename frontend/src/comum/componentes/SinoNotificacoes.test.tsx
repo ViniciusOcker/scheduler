@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../contextos/AuthContext';
 import { notificacaoService } from '../../notificacao/servicos/notificacaoService';
 import type {
   MinhasNotificacoesResponse,
@@ -14,6 +15,11 @@ vi.mock('../../notificacao/servicos/notificacaoService', () => ({
     marcarComoLida: vi.fn(),
     marcarTodasComoLidas: vi.fn(),
   },
+}));
+
+// O worker de notificacoes consome a sessao via useAuth
+vi.mock('../contextos/AuthContext', () => ({
+  useAuth: vi.fn(),
 }));
 
 function resposta(overrides: Partial<MinhasNotificacoesResponse> = {}): MinhasNotificacoesResponse {
@@ -41,6 +47,22 @@ function notificacao(overrides: Partial<NotificacaoResponse> = {}): NotificacaoR
 describe('SinoNotificacoes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useAuth).mockReturnValue({
+      usuario: {
+        id: 'u1',
+        nome: 'Ana',
+        sobrenome: 'Teste',
+        email: 'ana@exemplo.com',
+        status: 'ATIVO',
+        papeisGlobais: ['USUARIO'],
+        criadoEm: '2026-01-01T00:00:00Z',
+        alteradoEm: '2026-01-01T00:00:00Z',
+      },
+      estaAutenticado: true,
+      carregando: false,
+      login: vi.fn(),
+      logout: vi.fn(),
+    });
   });
 
   it('exibe badge com a contagem de não lidas', async () => {
@@ -115,5 +137,35 @@ describe('SinoNotificacoes', () => {
 
     const botao = await screen.findByRole('button', { name: 'Notificações' });
     expect(botao.querySelector('.sino-notificacoes-badge')).toBeNull();
+  });
+
+  it('badge de não lidas atualiza automaticamente pelo worker (sem F5)', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(notificacaoService.listarMinhas)
+        .mockResolvedValueOnce(resposta())
+        .mockResolvedValue(resposta({
+          naoLidas: 2,
+          notificacoes: [notificacao(), notificacao({ id: 'notif-2' })],
+        }));
+
+      render(<SinoNotificacoes />);
+
+      // estado inicial: sino sem badge
+      expect(screen.getByRole('button', { name: 'Notificações' })).toBeTruthy();
+
+      // worker de polling: avanca o intervalo e o badge se atualiza sozinho
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      vi.useRealTimers();
+
+      expect(
+        await screen.findByRole('button', { name: /Notificações, 2 não lidas/ })
+      ).toBeTruthy();
+      expect(screen.getByText('2')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

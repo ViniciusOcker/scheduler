@@ -141,6 +141,7 @@ public class PunicaoService {
         Punicao atualizada = punicaoRepository.save(punicao);
         log.info("[PUNICAO-REVOGADA] id={} alvo={}({}) admin={} motivo={}",
                 atualizada.getId(), atualizada.getTipoAlvo(), atualizada.getAlvoId(), adminId, atualizada.getMotivoRevogacao());
+        notificarRevogacao(atualizada);
         return atualizada;
     }
 
@@ -296,31 +297,43 @@ public class PunicaoService {
             case BLOQUEIO_TEMPORARIO, BLOQUEIO_PERMANENTE -> TipoNotificacao.PUNICAO_BLOQUEIO;
         };
         String titulo = switch (punicao.getTipo()) {
-            case ADVERTENCIA -> "Advertencia registrada";
-            case LIMITACAO -> "Limitacao aplicada a sua conta";
-            case BLOQUEIO_TEMPORARIO -> "Bloqueio temporario aplicado a sua conta";
-            case BLOQUEIO_PERMANENTE -> "Bloqueio permanente aplicado a sua conta";
+            case ADVERTENCIA -> "Advertência registrada";
+            case LIMITACAO -> "Limitação aplicada à sua conta";
+            case BLOQUEIO_TEMPORARIO -> "Bloqueio temporário aplicado à sua conta";
+            case BLOQUEIO_PERMANENTE -> "Bloqueio permanente aplicado à sua conta";
         };
         notificacaoService.notificar(
                 punicao.getAlvoId(), tipo, titulo, montarMensagemPunicao(punicao), punicao.getId());
     }
 
     private void notificarPunicaoOrganizacao(Punicao punicao, String nomeOrganizacao) {
-        String titulo = limitar("Punicao aplicada a organizacao " + nomeOrganizacao, TAMANHO_TITULO_NOTIFICACAO);
+        String titulo = limitar("Punição aplicada à organização " + nomeOrganizacao, TAMANHO_TITULO_NOTIFICACAO);
+        String mensagem = montarMensagemPunicao(punicao);
+
+        // Bloqueios exigem ciência de todos os membros afetados; demais punições
+        // seguem para dono + gerencia.
+        if (punicao.getTipo() == TipoPunicao.BLOQUEIO_TEMPORARIO
+                || punicao.getTipo() == TipoPunicao.BLOQUEIO_PERMANENTE) {
+            notificacaoService.notificarTodosMembros(
+                    punicao.getAlvoId(), TipoNotificacao.PUNICAO_ORGANIZACAO,
+                    titulo, mensagem, punicao.getId(), null);
+            return;
+        }
+
         notificacaoService.notificarOrganizacao(
                 punicao.getAlvoId(), TipoNotificacao.PUNICAO_ORGANIZACAO, titulo,
-                montarMensagemPunicao(punicao), punicao.getId());
+                mensagem, punicao.getId());
     }
 
     private void notificarPerdao(Punicao punicao) {
         String mensagem = limitar(
-                "A punicao " + punicao.getTipo() + " foi perdoada. Motivo: " + punicao.getMotivoPerdao(),
+                "A punição " + punicao.getTipo().rotulo() + " foi perdoada. Motivo: " + punicao.getMotivoPerdao(),
                 TAMANHO_MENSAGEM_NOTIFICACAO);
 
         if (punicao.getTipoAlvo() == TipoAlvoPunicao.USUARIO) {
             usuarioRepository.findById(punicao.getAlvoId()).ifPresent(usuario ->
                     notificacaoService.notificar(
-                            punicao.getAlvoId(), TipoNotificacao.PUNICAO_PERDOADA, "Punicao perdoada",
+                            punicao.getAlvoId(), TipoNotificacao.PUNICAO_PERDOADA, "Punição perdoada",
                             mensagem, punicao.getId()));
             return;
         }
@@ -328,18 +341,37 @@ public class PunicaoService {
         organizacaoRepository.findById(punicao.getAlvoId()).ifPresent(organizacao ->
                 notificacaoService.notificarOrganizacao(
                         punicao.getAlvoId(), TipoNotificacao.PUNICAO_PERDOADA,
-                        "Punicao perdoada na organizacao", mensagem, punicao.getId()));
+                        "Punição perdoada na organização", mensagem, punicao.getId()));
+    }
+
+    private void notificarRevogacao(Punicao punicao) {
+        String mensagem = limitar(
+                "A punição " + punicao.getTipo().rotulo() + " foi revogada. Motivo: " + punicao.getMotivoRevogacao(),
+                TAMANHO_MENSAGEM_NOTIFICACAO);
+
+        if (punicao.getTipoAlvo() == TipoAlvoPunicao.USUARIO) {
+            usuarioRepository.findById(punicao.getAlvoId()).ifPresent(usuario ->
+                    notificacaoService.notificar(
+                            punicao.getAlvoId(), TipoNotificacao.PUNICAO_REVOGADA, "Punição revogada",
+                            mensagem, punicao.getId()));
+            return;
+        }
+
+        organizacaoRepository.findById(punicao.getAlvoId()).ifPresent(organizacao ->
+                notificacaoService.notificarOrganizacao(
+                        punicao.getAlvoId(), TipoNotificacao.PUNICAO_REVOGADA,
+                        "Punição revogada na organização", mensagem, punicao.getId()));
     }
 
     private String montarMensagemPunicao(Punicao punicao) {
-        StringBuilder mensagem = new StringBuilder("Tipo: ").append(punicao.getTipo());
+        StringBuilder mensagem = new StringBuilder("Tipo: ").append(punicao.getTipo().rotulo());
         if (punicao.getRestricao() != null) {
-            mensagem.append(". Restricao: ").append(punicao.getRestricao());
+            mensagem.append(". Restrição: ").append(punicao.getRestricao().rotulo());
         }
         mensagem.append(". Motivo: ").append(punicao.getMotivo());
         mensagem.append(punicao.getExpiraEm() != null
-                ? ". Valida ate: " + punicao.getExpiraEm()
-                : ". Sem data de expiracao.");
+                ? ". Válida até: " + punicao.getExpiraEm()
+                : ". Sem data de expiração.");
         return limitar(mensagem.toString(), TAMANHO_MENSAGEM_NOTIFICACAO);
     }
 

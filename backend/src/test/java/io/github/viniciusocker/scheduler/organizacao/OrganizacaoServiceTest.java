@@ -1,5 +1,7 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
+import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
 import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.OrganizacaoDetalheResponse;
 import io.github.viniciusocker.scheduler.organizacao.evento.OrganizacaoEvento;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
@@ -13,6 +15,7 @@ import io.github.viniciusocker.scheduler.usuario.UsuarioRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,7 +35,10 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,6 +61,8 @@ class OrganizacaoServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private NotificacaoService notificacaoService;
 
     @InjectMocks
     private OrganizacaoService organizacaoService;
@@ -678,5 +686,181 @@ class OrganizacaoServiceTest {
         organizacaoService.cancelarConvite(org.getId(), pendente.getId(), dono);
         assertEquals(StatusConvite.CANCELADO, pendente.getStatus());
         verify(conviteRepository).save(pendente);
+    }
+
+    // ------------------------------------------------- notificacoes (eventos)
+
+    private Organizacao organizarCenarioBase() {
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID())
+                .nome("Clinica")
+                .dono(dono)
+                .status(StatusOrganizacao.ATIVA)
+                .build();
+        when(organizacaoRepository.findByIdAndStatusNot(org.getId(), StatusOrganizacao.EXCLUIDA))
+                .thenReturn(Optional.of(org));
+        when(organizacaoRepository.save(any(Organizacao.class))).thenAnswer(inv -> inv.getArgument(0));
+        return org;
+    }
+
+    private MembroOrganizacao criarMembro(Organizacao org, Usuario usuario, PapelOrganizacao papel) {
+        return MembroOrganizacao.builder()
+                .organizacao(org).usuario(usuario).papel(papel).build();
+    }
+
+    @Test
+    @DisplayName("Convite para conta existente notifica o convidado com rotulo legivel; sem conta, ninguem e notificado")
+    void enviarConviteDeveNotificarConvidadoExistente() {
+        Organizacao org = organizarCenarioBase();
+        Usuario dono = org.getDono();
+        when(conviteRepository.existsByOrganizacaoIdAndEmailConvidadoAndStatus(any(), any(), any()))
+                .thenReturn(false);
+        when(conviteRepository.save(any(ConviteOrganizacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Usuario convidado = criarUsuario(UUID.randomUUID(), "convidado@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        when(usuarioRepository.findByEmailAndStatusNot("convidado@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.of(convidado));
+
+        organizacaoService.enviarConvite(org.getId(), dono, "Convidado@Exemplo.com", PapelOrganizacao.ATENDENTE);
+
+        verify(notificacaoService).notificar(
+                eq(convidado.getId()),
+                eq(TipoNotificacao.CONVITE_RECEBIDO),
+                eq("Convite recebido"),
+                contains("Atendente"),
+                any());
+
+        // Sem conta com o e-mail informado: o convite e criado, mas ninguem e notificado
+        when(usuarioRepository.findByEmailAndStatusNot("fantasma@exemplo.com", StatusUsuario.EXCLUIDO))
+                .thenReturn(Optional.empty());
+        organizacaoService.enviarConvite(org.getId(), dono, "fantasma@exemplo.com", PapelOrganizacao.ATENDENTE);
+
+        verify(notificacaoService, times(1)).notificar(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Remover membro notifica o removido com o nome da organizacao")
+    void removerMembroDeveNotificarRemovido() {
+        Organizacao org = organizarCenarioBase();
+        Usuario dono = org.getDono();
+        Usuario membro = criarUsuario(UUID.randomUUID(), "membro@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), membro.getId()))
+                .thenReturn(Optional.of(criarMembro(org, membro, PapelOrganizacao.ATENDENTE)));
+
+        organizacaoService.removerMembro(org.getId(), membro.getId(), dono);
+
+        verify(notificacaoService).notificar(
+                eq(membro.getId()),
+                eq(TipoNotificacao.MEMBRO_REMOVIDO),
+                eq("Remoção da organização"),
+                contains("Clinica"),
+                eq(null));
+    }
+
+    @Test
+    @DisplayName("Alterar papel do membro notifica com os rotulos legiveis do papel antigo e novo")
+    void alterarPapelDeveNotificarComRotulos() {
+        Organizacao org = organizarCenarioBase();
+        Usuario dono = org.getDono();
+        Usuario membro = criarUsuario(UUID.randomUUID(), "membro@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), membro.getId()))
+                .thenReturn(Optional.of(criarMembro(org, membro, PapelOrganizacao.ATENDENTE)));
+        when(membroRepository.save(any(MembroOrganizacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        organizacaoService.alterarPapelMembro(org.getId(), membro.getId(), PapelOrganizacao.SECRETARIA, dono);
+
+        verify(notificacaoService).notificar(
+                eq(membro.getId()),
+                eq(TipoNotificacao.PAPEL_ALTERADO),
+                eq("Papel atualizado"),
+                contains("Atendente"),
+                any());
+        // o mesmo argumento de mensagem deve citar tambem o novo papel
+        ArgumentCaptor<String> captorMensagem = ArgumentCaptor.forClass(String.class);
+        verify(notificacaoService).notificar(
+                eq(membro.getId()), eq(TipoNotificacao.PAPEL_ALTERADO), any(), captorMensagem.capture(), any());
+        assertTrue(captorMensagem.getValue().contains("Secretaria"));
+    }
+
+    @Test
+    @DisplayName("Transferir posse notifica o novo dono e o dono anterior")
+    void transferirPosseDeveNotificarNovoEAtualDono() {
+        Organizacao org = organizarCenarioBase();
+        Usuario dono = org.getDono();
+        Usuario novoDono = criarUsuario(UUID.randomUUID(), "novodono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        when(membroRepository.findByOrganizacaoIdAndUsuarioId(org.getId(), novoDono.getId()))
+                .thenReturn(Optional.of(criarMembro(org, novoDono, PapelOrganizacao.SECRETARIA)));
+        when(passwordEncoder.matches("Senha123", dono.getSenhaHash())).thenReturn(true);
+
+        organizacaoService.transferirPosse(org.getId(), dono, novoDono.getId(), "Senha123");
+
+        verify(notificacaoService).notificar(
+                eq(novoDono.getId()),
+                eq(TipoNotificacao.POSSE_TRANSFERIDA),
+                eq("Transferência de posse"),
+                contains("agora é o dono"),
+                eq(null));
+        verify(notificacaoService).notificar(
+                eq(dono.getId()),
+                eq(TipoNotificacao.POSSE_TRANSFERIDA),
+                eq("Transferência de posse"),
+                contains("deixou de ser dono"),
+                eq(null));
+    }
+
+    @Test
+    @DisplayName("Renomeacao (dono) e exclusao notificam os membros, exceto quem praticou a acao")
+    void renomearEExcluirDevemNotificarMembrosExcetoAtor() {
+        Organizacao org = organizarCenarioBase();
+        Usuario dono = org.getDono();
+        when(passwordEncoder.matches("Senha123", dono.getSenhaHash())).thenReturn(true);
+
+        organizacaoService.alterarNome(org.getId(), dono, "Clinica Nova");
+
+        verify(notificacaoService).notificarTodosMembros(
+                eq(org.getId()),
+                eq(TipoNotificacao.ORGANIZACAO_RENOMEADA),
+                eq("Organização renomeada"),
+                contains("Clinica Nova"),
+                eq(null),
+                eq(dono.getId()));
+
+        organizacaoService.excluirLogicamente(org.getId(), dono, "Senha123");
+
+        verify(notificacaoService).notificarTodosMembros(
+                eq(org.getId()),
+                eq(TipoNotificacao.ORGANIZACAO_EXCLUIDA),
+                eq("Organização excluída"),
+                contains("Clinica"),
+                eq(null),
+                eq(dono.getId()));
+    }
+
+    @Test
+    @DisplayName("Restauracao pela administracao notifica dono e gerencia da organizacao")
+    void restaurarComoAdminDeveNotificarDonoEGerencia() {
+        Usuario admin = criarUsuario(UUID.randomUUID(), "admin@exemplo.com",
+                Set.of(PapelGlobal.USUARIO, PapelGlobal.SYSADMIN));
+        Usuario dono = criarUsuario(UUID.randomUUID(), "dono@exemplo.com", Set.of(PapelGlobal.USUARIO));
+        Organizacao org = Organizacao.builder()
+                .id(UUID.randomUUID())
+                .nome("Clinica Excluida")
+                .dono(dono)
+                .status(StatusOrganizacao.EXCLUIDA)
+                .excluidaEm(Instant.now().minusSeconds(60))
+                .exclusaoFisicaPrevistaPara(Instant.now().plusSeconds(86400))
+                .build();
+        when(organizacaoRepository.findById(org.getId())).thenReturn(Optional.of(org));
+        when(organizacaoRepository.save(any(Organizacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        organizacaoService.restaurarComoAdmin(org.getId(), admin);
+
+        verify(notificacaoService).notificarOrganizacao(
+                eq(org.getId()),
+                eq(TipoNotificacao.ORGANIZACAO_RESTAURADA),
+                eq("Organização restaurada"),
+                contains("Clinica Excluida"),
+                eq(null));
     }
 }

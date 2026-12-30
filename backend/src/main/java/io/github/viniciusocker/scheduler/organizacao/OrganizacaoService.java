@@ -1,5 +1,7 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.notificacao.NotificacaoService;
+import io.github.viniciusocker.scheduler.notificacao.TipoNotificacao;
 import io.github.viniciusocker.scheduler.organizacao.dto.OrganizacaoDtos.OrganizacaoDetalheResponse;
 import io.github.viniciusocker.scheduler.organizacao.evento.OrganizacaoEvento;
 import io.github.viniciusocker.scheduler.organizacao.excecao.OperacaoOrganizacaoInvalidaException;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -42,6 +45,7 @@ public class OrganizacaoService {
     private final PunicaoService punicaoService;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final NotificacaoService notificacaoService;
 
     @Transactional
     public Organizacao criar(Usuario ator, String nome) {
@@ -79,6 +83,12 @@ public class OrganizacaoService {
 
         publicarEvento(salva, ator, TipoAcaoAuditoria.NOME_ALTERADO,
                 "Nome alterado de '" + nomeAnterior + "' para '" + nomeLimpo + "'");
+
+        notificacaoService.notificarTodosMembros(
+                salva.getId(), TipoNotificacao.ORGANIZACAO_RENOMEADA,
+                "Organização renomeada",
+                "A organização foi renomeada de '" + nomeAnterior + "' para '" + nomeLimpo + "'.",
+                null, ator.getId());
         return salva;
     }
 
@@ -94,12 +104,12 @@ public class OrganizacaoService {
 
         String emailNorm = normalizarEmail(emailConvidado);
 
-        usuarioRepository.findByEmailAndStatusNot(emailNorm, StatusUsuario.EXCLUIDO)
-                .ifPresent(u -> {
-                    if (membroRepository.existsByOrganizacaoIdAndUsuarioId(org.getId(), u.getId())) {
-                        throw new OperacaoOrganizacaoInvalidaException("Este usuario ja e membro da organizacao.");
-                    }
-                });
+        Optional<Usuario> convidadoExistente = usuarioRepository.findByEmailAndStatusNot(emailNorm, StatusUsuario.EXCLUIDO);
+        convidadoExistente.ifPresent(u -> {
+            if (membroRepository.existsByOrganizacaoIdAndUsuarioId(org.getId(), u.getId())) {
+                throw new OperacaoOrganizacaoInvalidaException("Este usuario ja e membro da organizacao.");
+            }
+        });
 
         if (conviteRepository.existsByOrganizacaoIdAndEmailConvidadoAndStatus(org.getId(), emailNorm, StatusConvite.PENDENTE)) {
             throw new OperacaoOrganizacaoInvalidaException("Ja existe um convite pendente para este e-mail.");
@@ -118,6 +128,15 @@ public class OrganizacaoService {
 
         publicarEvento(org, ator, TipoAcaoAuditoria.CONVITE_ENVIADO,
                 "Convite enviado para " + emailNorm + " com papel " + papel);
+
+        // Notifica o convidado quando ja existe conta com o e-mail informado
+        convidadoExistente.ifPresent(convidado ->
+                notificacaoService.notificar(
+                        convidado.getId(), TipoNotificacao.CONVITE_RECEBIDO,
+                        "Convite recebido",
+                        "A organização " + org.getNome() + " convidou você para participar com o papel "
+                                + papel.rotulo() + ". O convite expira em: " + convite.getExpiraEm() + ".",
+                        convite.getId()));
         return convite;
     }
 
@@ -205,6 +224,17 @@ public class OrganizacaoService {
 
         publicarEvento(salva, donoAtual, TipoAcaoAuditoria.POSSE_TRANSFERIDA,
                 "Posse transferida de " + donoAtual.getEmail() + " para " + novoDono.getEmail());
+
+        notificacaoService.notificar(
+                novoDonoId, TipoNotificacao.POSSE_TRANSFERIDA,
+                "Transferência de posse",
+                "Você agora é o dono da organização " + salva.getNome() + ".",
+                null);
+        notificacaoService.notificar(
+                donoAtual.getId(), TipoNotificacao.POSSE_TRANSFERIDA,
+                "Transferência de posse",
+                "Você deixou de ser dono da organização " + salva.getNome() + ".",
+                null);
         return salva;
     }
 
@@ -219,6 +249,12 @@ public class OrganizacaoService {
 
         publicarEvento(org, dono, TipoAcaoAuditoria.EXCLUSAO_LOGICA_SOLICITADA,
                 "Exclusao logica solicitada pelo dono. Purga fisica prevista para " + org.getExclusaoFisicaPrevistaPara());
+
+        notificacaoService.notificarTodosMembros(
+                org.getId(), TipoNotificacao.ORGANIZACAO_EXCLUIDA,
+                "Organização excluída",
+                "A organização " + org.getNome() + " foi excluída.",
+                null, dono.getId());
     }
 
     /**
@@ -247,6 +283,12 @@ public class OrganizacaoService {
 
         publicarEvento(salva, admin, TipoAcaoAuditoria.EXCLUSAO_REVERTIDA_ADMIN,
                 "Exclusao logica revertida pelo administrador " + admin.getEmail());
+
+        notificacaoService.notificarOrganizacao(
+                salva.getId(), TipoNotificacao.ORGANIZACAO_RESTAURADA,
+                "Organização restaurada",
+                "A organização " + salva.getNome() + " foi restaurada pela administração.",
+                null);
         return salva;
     }
 
@@ -304,6 +346,13 @@ public class OrganizacaoService {
         publicarEvento(salva, admin, TipoAcaoAuditoria.NOME_ALTERADO,
                 "Nome alterado de '" + nomeAnterior + "' para '" + nomeLimpo
                         + "' pela administracao global");
+
+        notificacaoService.notificarTodosMembros(
+                salva.getId(), TipoNotificacao.ORGANIZACAO_RENOMEADA,
+                "Organização renomeada",
+                "A organização foi renomeada de '" + nomeAnterior + "' para '" + nomeLimpo
+                        + "' pela administração global.",
+                null, admin.getId());
         return salva;
     }
 
@@ -378,6 +427,13 @@ public class OrganizacaoService {
 
         publicarEvento(org, ator, TipoAcaoAuditoria.PAPEL_MEMBRO_ALTERADO,
                 "Papel de " + salvo.getUsuario().getEmail() + " alterado de " + papelAnterior + " para " + novoPapel);
+
+        notificacaoService.notificar(
+                membroUsuarioId, TipoNotificacao.PAPEL_ALTERADO,
+                "Papel atualizado",
+                "Seu papel na organização " + org.getNome() + " mudou de "
+                        + papelAnterior.rotulo() + " para " + novoPapel.rotulo() + ".",
+                null);
         return salvo;
     }
 
@@ -404,6 +460,12 @@ public class OrganizacaoService {
 
         publicarEvento(org, ator, TipoAcaoAuditoria.MEMBRO_REMOVIDO,
                 emailRemovido + " foi removido da organizacao.");
+
+        notificacaoService.notificar(
+                membroUsuarioId, TipoNotificacao.MEMBRO_REMOVIDO,
+                "Remoção da organização",
+                "Você foi removido da organização " + org.getNome() + " por " + ator.getEmail() + ".",
+                null);
     }
 
     @Transactional(readOnly = true)

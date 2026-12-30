@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -158,5 +158,40 @@ describe('AppLayout', () => {
 
     expect(await screen.findByText('Minha Conta')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('bloqueio descoberto pelo worker troca imediatamente para a tela de conta bloqueada (sem F5)', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(usuarioService.buscarMinhasPunicoes)
+        .mockResolvedValueOnce(historico([]))
+        .mockResolvedValue(historico([
+          punicao({
+            tipo: 'BLOQUEIO_TEMPORARIO',
+            restricao: null,
+            motivo: 'Conduta superviniente',
+          }),
+        ]));
+
+      renderarLayout();
+
+      // estado inicial: layout normal, sem tela de bloqueio
+      expect(screen.getByText('Minha Conta')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Conta bloqueada' })).toBeNull();
+
+      // worker de polling: o bloqueio descoberto no tick troca a tela sem recarregar
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      vi.useRealTimers();
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Conta bloqueada' })
+      ).toBeTruthy();
+      expect(screen.getByText('Conduta superviniente')).toBeTruthy();
+      expect(screen.queryByText('Minha Conta')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -196,4 +196,57 @@ class NotificacaoServiceTest {
         assertTrue(naoLida2.isLida());
         verify(notificacaoRepository).saveAll(List.of(naoLida1, naoLida2));
     }
+
+    @Test
+    @DisplayName("notificarTodosMembros notifica todos os membros, exceto quem praticou a acao")
+    void notificarTodosMembrosDeveExcetoUsuario() {
+        UUID organizacaoId = UUID.randomUUID();
+        Usuario dono = usuario(UUID.randomUUID());
+        Usuario secretaria = usuario(UUID.randomUUID());
+        Usuario atendente = usuario(UUID.randomUUID());
+        Organizacao organizacao = Organizacao.builder()
+                .id(organizacaoId).nome("Clinica").dono(dono).build();
+
+        when(membroRepository.findByOrganizacaoId(organizacaoId)).thenReturn(List.of(
+                MembroOrganizacao.builder().organizacao(organizacao).usuario(dono)
+                        .papel(PapelOrganizacao.GERENCIA).build(),
+                MembroOrganizacao.builder().organizacao(organizacao).usuario(secretaria)
+                        .papel(PapelOrganizacao.SECRETARIA).build(),
+                MembroOrganizacao.builder().organizacao(organizacao).usuario(atendente)
+                        .papel(PapelOrganizacao.ATENDENTE).build()));
+        when(usuarioRepository.findById(any())).thenAnswer(inv ->
+                Optional.of(usuario(inv.getArgument(0))));
+        when(notificacaoRepository.save(any(Notificacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        notificacaoService.notificarTodosMembros(organizacaoId, TipoNotificacao.ORGANIZACAO_RENOMEADA,
+                "Organização renomeada", "Mensagem", null, dono.getId());
+
+        ArgumentCaptor<Notificacao> captor = ArgumentCaptor.forClass(Notificacao.class);
+        verify(notificacaoRepository, times(2)).save(captor.capture());
+        List<UUID> destinatarios = captor.getAllValues().stream()
+                .map(n -> n.getUsuario().getId()).toList();
+        assertFalse(destinatarios.contains(dono.getId()), "Ator da acao nao deve ser notificado");
+        assertTrue(destinatarios.contains(secretaria.getId()));
+        assertTrue(destinatarios.contains(atendente.getId()));
+    }
+
+    @Test
+    @DisplayName("notificarTodosMembros sem exclusao notifica todos os membros, incluindo o dono")
+    void notificarTodosMembrosSemExclusaoDeveIncluirDono() {
+        UUID organizacaoId = UUID.randomUUID();
+        Usuario dono = usuario(UUID.randomUUID());
+        Organizacao organizacao = Organizacao.builder()
+                .id(organizacaoId).nome("Clinica").dono(dono).build();
+
+        when(membroRepository.findByOrganizacaoId(organizacaoId)).thenReturn(List.of(
+                MembroOrganizacao.builder().organizacao(organizacao).usuario(dono)
+                        .papel(PapelOrganizacao.GERENCIA).build()));
+        when(usuarioRepository.findById(dono.getId())).thenReturn(Optional.of(dono));
+        when(notificacaoRepository.save(any(Notificacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        notificacaoService.notificarTodosMembros(organizacaoId, TipoNotificacao.ORGANIZACAO_EXCLUIDA,
+                "Organização excluída", "Mensagem", null, null);
+
+        verify(notificacaoRepository).save(any(Notificacao.class));
+    }
 }

@@ -14,6 +14,7 @@ frontend/
 │   │   ├── api/            # httpClient, sessaoStorage, problemDetail, paginacao.types
 │   │   ├── componentes/    # AppLayout-shared: ContaBloqueada, SinoNotificacoes, NotificacaoPunicoes, HistoricoPunicoesLista
 │   │   ├── contextos/      # AuthContext / AuthProvider / useAuth
+│   │   ├── hooks/          # useWorkerPolling (genérico) + useNotificacoesWorker + useEstadoPunicaoWorker
 │   │   ├── layout/         # AppLayout
 │   │   ├── rotas/          # RotaPrivada, RotaPublica, RotaAdmin
 │   │   └── utils/          # punicoes (labels, strikes/bloqueios/restrições) e papeis (rótulos pt-BR), formatação pt-BR
@@ -39,6 +40,7 @@ frontend/
 * `extrairErroApi` (`comum/api/problemDetail.ts`) normaliza respostas RFC 7807 (`detail`/`title`/`erros`) e falhas de conexão para exibição nas telas.
 * `usuarioService.buscarMinhasPunicoes()` consulta `GET /usuarios/me/punicoes` (`HistoricoPunicoesResponse`: `strikes` + `punicoes`). O `AppLayout` busca as punições ao montar: com `BLOQUEIO_TEMPORARIO`/`BLOQUEIO_PERMANENTE` ativo (`ativa === true`), substitui dashboard/sidebar pela `ContaBloqueada` (tipo, motivo, expiração pt-BR ou "por tempo indeterminado", botão **Sair**); com `LIMITACAO` ativa, exibe o banner dismissível `NotificacaoPunicoes` (advertências não aparecem no banner). Falhas de API são silenciosas e não bloqueiam a navegação.
 * `notificacaoService` (`notificacao/servicos`): `listarMinhas()` (`GET /usuarios/me/notificacoes`, + `naoLidas`), `marcarComoLida(id)` e `marcarTodasComoLidas()`. O `SinoNotificacoes` (header, ao lado de "Sair") exibe badge de não lidas, painel com "Já li" por item e "Marcar todas como lidas"; erros são silenciosos.
+* **Workers de segundo plano (`comum/hooks`)** — sem F5: `useWorkerPolling(tarefa, ativo, intervaloMs=20s)` é o worker genérico (polling periódico apenas com a aba visível, atualização imediata em `visibilitychange`/`focus`, limpeza de timers/listeners no unmount e engole erros). Sobre ele: `useNotificacoesWorker()` mantém o sino/badge atualizados e `useEstadoPunicaoWorker()` mantém `bloqueioAtivo`/`limitacoesAtivas` derivados de `GET /usuarios/me/punicoes` — o `AppLayout` troca sozinho para a `ContaBloqueada` quando um bloqueio aparece e o banner de `LIMITACAO` acompanha perdões/revogações em tempo real. Ambos só pollam com o usuário autenticado.
 * `comum/utils/punicoes.ts`: labels pt-BR (tipo/restrição/status), formatação de datas e helpers de enforcement reutilizados por banner, páginas e páginas de organização (`bloqueiosAtivos`, `restricoesAtivas`, `podeRevogarOuPerdoar`).
 
 ## Rotas, guards e layouts
