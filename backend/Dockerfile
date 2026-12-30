@@ -19,6 +19,11 @@ COPY --from=build /app/target/*.jar app.jar
 COPY scripts/scheduler-cli.sh /app/scheduler-cli.sh
 RUN chmod +x /app/scheduler-cli.sh
 
+# Diretorio de logs estruturados (LOG_DIR no infra-stab): o volume nomeado
+# herda esta propriedade na primeira montagem, permitindo que o usuario
+# nao-root `spring` grave os JSONs coletados pelo Promtail.
+RUN mkdir -p /var/log/scheduler && chown spring:spring /var/log/scheduler
+
 USER spring:spring
 
 ENV SPRING_PROFILES_ACTIVE=docker

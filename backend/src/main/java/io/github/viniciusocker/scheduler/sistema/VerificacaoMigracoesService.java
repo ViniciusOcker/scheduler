@@ -140,19 +140,23 @@ public class VerificacaoMigracoesService {
     }
 
     private List<String> changesetsPendentes(Set<String> aplicados) throws Exception {
-        Liquibase liquibase = novoLiquibase();
-        List<ChangeSet> todos = liquibase.getDatabaseChangeLog().getChangeSets();
-        return todos.stream()
-                .filter(changeset -> !aplicados.contains(changeset.getId() + "|" + changeset.getAuthor()))
-                .map(changeset -> changeset.getId() + "|" + changeset.getAuthor() + "|" + changeset.getFilePath())
-                .toList();
+        // try-with-resources: Liquibase.close() libera a connection do banco
+        // (evita vazamento com o refresh periódico de 5 minutos das métricas)
+        try (Liquibase liquibase = novoLiquibase()) {
+            List<ChangeSet> todos = liquibase.getDatabaseChangeLog().getChangeSets();
+            return todos.stream()
+                    .filter(changeset -> !aplicados.contains(changeset.getId() + "|" + changeset.getAuthor()))
+                    .map(changeset -> changeset.getId() + "|" + changeset.getAuthor() + "|" + changeset.getFilePath())
+                    .toList();
+        }
     }
 
     /** {@code null} quando a validação passa; caso contrário, resumo do erro. */
     private String validarChecksum() throws Exception {
-        Liquibase liquibase = novoLiquibase();
-        liquibase.validate();
-        return null;
+        try (Liquibase liquibase = novoLiquibase()) {
+            liquibase.validate();
+            return null;
+        }
     }
 
     private Liquibase novoLiquibase() throws Exception {
