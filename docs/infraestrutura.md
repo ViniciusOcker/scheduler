@@ -31,11 +31,21 @@ docker compose -f infra/front-dev/docker-compose.yml up -d
 
 ## `infra/infra-stab/docker-compose.yml`
 
-Stack completa de estabilidade/staging com 3 serviços:
+Stack completa de estabilidade/staging com 7 serviços (aplicação + observabilidade):
 
 * **`db`:** PostgreSQL 17 Alpine (`scheduler-postgres-stab`) com banco, usuário e senha configuráveis, volume persistente `scheduler_pgdata_stab`, healthcheck `pg_isready` e porta `${DB_PORT:-5432}`.
-* **`back`:** buildado de `../../backend` (`backend/Dockerfile`), perfil padrão `docker` (`SPRING_PROFILES_ACTIVE=docker`), depende do `db` saudável, conecta via `DB_HOST=db` e expõe `${BACK_PORT:-8080}:8080`.
+* **`back`:** buildado de `../../backend` (`backend/Dockerfile`), perfil padrão `docker` (`SPRING_PROFILES_ACTIVE=docker`), depende do `db` saudável, conecta via `DB_HOST=db` e expõe `${BACK_PORT:-8080}:8080`. Grava logs estruturados JSON em `LOG_DIR=/var/log/scheduler` (volume `scheduler_backend_logs`, compartilhado com o Promtail) e aceita `AUDIT_HMAC_SECRET` (segredo HMAC da auditoria via log).
 * **`front`:** buildado de `../../frontend` (`frontend/Dockerfile`) com argumento de build `VITE_API_URL`, depende de `back` e expõe `${FRONT_PORT:-3000}:80` via Nginx com fallback SPA.
+
+### Observabilidade (Prometheus + Loki + Promtail + Grafana)
+
+* **`prometheus`** (`prom/prometheus:v3.2.1`, porta `${PROMETHEUS_PORT:-9090}`): scrape de `http://back:8080/actuator/prometheus` a cada 15s (config em `infra/infra-stab/prometheus/prometheus.yml`), retenção TSDB de 15 dias. O endpoint `/actuator/prometheus` é público no `SecurityConfig` para a rede de observabilidade — em produção, restrinja por rede/proxy.
+* **`loki`** (`grafana/loki:3.5.0`, porta `${LOKI_PORT:-3100}`): armazenamento local (TSDB/filesystem), retenção de 7 dias (`infra/infra-stab/loki/loki-config.yml`).
+* **`promtail`** (`grafana/promtail:3.5.0`): coleta os JSONs do backend pelo volume compartilhado `scheduler_backend_logs` (`/var/log/scheduler/*.log`), extrai os campos da auditoria via estágio JSON e promote `eventType`/`level` a labels (`infra/infra-stab/promtail/promtail-config.yml`).
+* **`grafana`** (`grafana/grafana:12.1.0`, porta `${GRAFANA_PORT:-3001}`): provisioning automático de datasources (Prometheus `prometheus-scheduler`, Loki `loki-scheduler`) e dashboards na pasta **Scheduler** (`infra/infra-stab/grafana/provisioning/` + `infra/infra-stab/grafana/dashboards/`):
+  * **Métricas** (`metricas-scheduler.json`): status/total/pendências de migrações, anomalias de integridade por tipo, memória heap e CPU da JVM, requisições HTTP por endpoint.
+  * **Logs de auditoria** (`logs-auditoria.json`): trilha completa (filtros por `eventType`, `actorUuid`, `targetUuid`), tentativas de login (sucesso/falha com motivo), ações críticas de organizações e ações administrativas/SYSADMIN (IAM, punições, manutenção, integridade, ciclo de vida).
+  * Staging: admin `admin`/`admin` (configurável via `GRAFANA_USER`/`GRAFANA_PASSWORD`) e leitura anônima habilitada (remover em produção).
 
 Dentro de `infra-stab`, gerencie o papel `SYSADMIN` de usuários existentes pela CLI administrativa. A aplicação detecta as opções em `SchedulerApplication.main` e sobe o contexto com `WebApplicationType.NONE` — sem iniciar o servidor web nem vincular a porta 8080 —, então os comandos podem ser executados com a API já rodando no contêiner:
 
@@ -52,7 +62,7 @@ docker compose -f infra/infra-stab/docker-compose.yml exec back \
 
 O e-mail é normalizado (trim + minúsculas) e usuários excluídos são ignorados. Sem opções administrativas, o backend inicia normalmente com o perfil `docker`.
 
-Variáveis disponíveis em `infra/infra-stab/.env.example` (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `BACK_PORT`, `FRONT_PORT`, `VITE_API_URL`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`, `SPRING_PROFILES_ACTIVE`). Copie para `.env` antes de subir, se necessário:
+Variáveis disponíveis em `infra/infra-stab/.env.example` (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`, `BACK_PORT`, `FRONT_PORT`, `VITE_API_URL`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`, `SPRING_PROFILES_ACTIVE`, `AUDIT_HMAC_SECRET`, `PROMETHEUS_PORT`, `LOKI_PORT`, `GRAFANA_PORT`, `GRAFANA_USER`, `GRAFANA_PASSWORD`). Copie para `.env` antes de subir, se necessário:
 
 ```bash
 cp infra/infra-stab/.env.example infra/infra-stab/.env

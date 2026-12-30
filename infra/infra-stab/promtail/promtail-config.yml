@@ -1,0 +1,44 @@
+# Promtail do infra-stab: coleta os logs JSON estruturados do backend
+# (volume compartilhado `scheduler_backend_logs`, gravado pelo appender de
+# arquivo do Logback — LOG_DIR=/var/log/scheduler) e os envia ao Loki.
+#
+# O estágio JSON extrai os campos padronizados da auditoria (ver
+# AuditoriaLogService). `eventType` e `level` viram LABELS (baixa
+# cardinalidade — permitem filtrar no Grafana/LogQL); os demais campos
+# (actorUuid, targetUuid, clientIp, sessionId, emailMascarado, emailHash)
+# permanecem na linha JSON e são consultáveis no LogQL via `| json`/`line_format`.
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: scheduler-backend
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: scheduler-backend
+          app: scheduler
+          ambiente: stab
+          __path__: /var/log/scheduler/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            level: level
+            logger_name: logger_name
+            eventType: eventType
+            actorUuid: actorUuid
+            targetUuid: targetUuid
+            clientIp: clientIp
+            userAgent: userAgent
+            sessionId: sessionId
+            emailMascarado: emailMascarado
+            emailHash: emailHash
+      - labels:
+          level:
+          eventType:

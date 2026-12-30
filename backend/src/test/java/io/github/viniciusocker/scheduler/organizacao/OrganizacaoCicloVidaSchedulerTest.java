@@ -1,5 +1,6 @@
 package io.github.viniciusocker.scheduler.organizacao;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,8 @@ class OrganizacaoCicloVidaSchedulerTest {
     private ConviteOrganizacaoRepository conviteRepository;
     @Mock
     private AuditoriaOrganizacaoRepository auditoriaRepository;
+    @Mock
+    private AuditoriaLogService auditoriaLog;
 
     @InjectMocks
     private OrganizacaoCicloVidaScheduler scheduler;

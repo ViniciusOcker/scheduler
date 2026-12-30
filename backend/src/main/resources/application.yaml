@@ -11,6 +11,27 @@ spring:
   liquibase:
     # Única fonte de verdade do schema; o Hibernate roda com ddl-auto=validate.
     change-log: classpath:db/changelog/db.changelog-master.yaml
+# Respeita X-Forwarded-For / X-Real-IP / Forwarded (ForwardedHeaderFilter)
+# quando atrás de proxy reverso (Nginx no infra-stab), para que o clientIp
+# nos logs de auditoria seja o IP real do cliente.
+server:
+  forward-headers-strategy: framework
+
+# Observabilidade: Actuator + Micrometer/Prometheus.
+# /actuator/health e /actuator/prometheus são públicos (rede interna de
+# observabilidade); demais endpoints exigem SYSADMIN (SecurityConfig).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      aplicacao: scheduler
 
 springdoc:
   api-docs:
@@ -23,3 +44,10 @@ security:
     # Chave HS256 (mínimo 32 caracteres / 256 bits) - sobrescrever via env var em produção
     secret-key: ${JWT_SECRET:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08}
     expiration-seconds: 14400 # 4 horas exatas
+
+# Auditoria via log (logs estruturados JSON -> Loki). O segredo HMAC anonimiza
+# sessionId (token) e email nos logs; SEM ele, um segredo aleatório por
+# instância é gerado no startup (anonimização válida, correlação por instância).
+scheduler:
+  auditoria:
+    segredo-hmac: ${AUDIT_HMAC_SECRET:}

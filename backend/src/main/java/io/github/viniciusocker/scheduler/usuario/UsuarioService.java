@@ -1,5 +1,8 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import io.github.viniciusocker.scheduler.comum.seguranca.JwtService;
 import io.github.viniciusocker.scheduler.usuario.dto.AdminUsuarioDtos;
 import io.github.viniciusocker.scheduler.usuario.dto.AuthDtos;
@@ -29,6 +32,7 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuditoriaLogService auditoriaLog;
 
     @Transactional
     public PerfilUsuarioResponse registrar(RegistrarUsuarioRequest request) {
@@ -46,17 +50,45 @@ public class UsuarioService {
                 .build();
 
         Usuario salvo = usuarioRepository.save(usuario);
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.REGISTRO_SUCESSO,
+                salvo.getId(),
+                salvo.getId(),
+                salvo.getEmail(),
+                "Novo usuario registrado"
+        ));
+
         return PerfilUsuarioResponse.de(salvo);
     }
 
+    /**
+     * Autenticação com auditoria via log de TODA tentativa (sucesso e falha,
+     * com o motivo) — requisito de observabilidade/segurança. O e-mail é
+     * anonimizado (máscara + hash) antes de chegar ao log.
+     */
     @Transactional
     public TokenResponse autenticar(LoginRequest request) {
         String emailNormalizado = normalizarEmail(request.email());
 
         Usuario usuario = usuarioRepository.findByEmailAndStatusNot(emailNormalizado, StatusUsuario.EXCLUIDO)
-                .orElseThrow(CredenciaisInvalidasException::new);
+                .orElseThrow(() -> {
+                    auditoriaLog.registrar(EventoAuditoria.semAlvo(
+                            EventosAuditoria.LOGIN_FALHOU,
+                            emailNormalizado,
+                            "Tentativa de login falhou: e-mail nao encontrado ou conta excluida"
+                    ));
+                    return new CredenciaisInvalidasException();
+                });
 
         if (!passwordEncoder.matches(request.senha(), usuario.getSenhaHash())) {
+            auditoriaLog.registrar(new EventoAuditoria(
+                    EventosAuditoria.LOGIN_FALHOU,
+                    usuario.getId(),
+                    usuario.getId(),
+                    emailNormalizado,
+                    "Tentativa de login falhou: senha incorreta"
+            ));
             throw new CredenciaisInvalidasException();
         }
 
@@ -64,6 +96,15 @@ public class UsuarioService {
         usuarioRepository.save(usuario);
 
         String token = jwtService.gerarToken(usuario.getId(), usuario.getPapeisGlobais());
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.LOGIN_SUCESSO,
+                usuario.getId(),
+                usuario.getId(),
+                usuario.getEmail(),
+                "Login realizado com sucesso"
+        ));
+
         return new TokenResponse(token, jwtService.getExpiracaoSegundos());
     }
 
@@ -148,7 +189,17 @@ public class UsuarioService {
                 .papeisGlobais(papeis)
                 .build();
 
-        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.IAM_USUARIO_CRIADO,
+                auditoriaLog.atorAutenticadoAtual(),
+                salvo.getId(),
+                salvo.getEmail(),
+                "Usuario criado pela administracao global: " + salvo.getEmail()
+        ));
+
+        return PerfilUsuarioResponse.de(salvo);
     }
 
     /** Atualiza apenas os dados basicos de perfil (nome/sobrenome). */
@@ -156,7 +207,17 @@ public class UsuarioService {
     public PerfilUsuarioResponse atualizarComoAdmin(UUID usuarioId, AdminUsuarioDtos.AtualizarUsuarioRequest request) {
         Usuario usuario = buscarNaoExcluido(usuarioId);
         usuario.atualizarDadosBasicos(request.nome().trim(), request.sobrenome().trim());
-        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.IAM_USUARIO_EDITADO,
+                auditoriaLog.atorAutenticadoAtual(),
+                salvo.getId(),
+                salvo.getEmail(),
+                "Dados basicos de usuario atualizados pela administracao global"
+        ));
+
+        return PerfilUsuarioResponse.de(salvo);
     }
 
     /**
@@ -167,7 +228,17 @@ public class UsuarioService {
     public PerfilUsuarioResponse gerenciarPapeisComoAdmin(UUID usuarioId, AdminUsuarioDtos.GerenciarPapeisRequest request) {
         Usuario usuario = buscarNaoExcluido(usuarioId);
         usuario.substituirPapeisGlobais(request.papeis());
-        return PerfilUsuarioResponse.de(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+
+        auditoriaLog.registrar(new EventoAuditoria(
+                EventosAuditoria.IAM_PAPEIS_ALTERADOS,
+                auditoriaLog.atorAutenticadoAtual(),
+                salvo.getId(),
+                salvo.getEmail(),
+                "Papeis globais alterados pela administracao global: " + salvo.getPapeisGlobais()
+        ));
+
+        return PerfilUsuarioResponse.de(salvo);
     }
 
     private Usuario buscarNaoExcluido(UUID usuarioId) {

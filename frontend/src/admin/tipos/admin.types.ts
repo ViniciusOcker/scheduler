@@ -143,11 +143,6 @@ export interface FiltrosAdminOrganizacoes {
   sort?: string;
 }
 
-export interface StatusBancoDados {
-  status: string;
-  latenciaMs: number;
-}
-
 export interface EstatisticasPlataforma {
   usuariosAtivos: number;
   usuariosInativos: number;
@@ -156,10 +151,63 @@ export interface EstatisticasPlataforma {
   organizacoesExcluidas: number;
 }
 
+/** Pilar 1 — Migrações e schema (Liquibase). */
+export interface UltimoChangeset {
+  id: string;
+  autor: string;
+  arquivo: string;
+  dataExecucao: string | null;
+  md5: string | null;
+}
+
+export interface MigracoesStatus {
+  /** EM_DIA | ALERTA | FALHAS */
+  status: string;
+  totalChangesets: number;
+  ultimoChangeset: UltimoChangeset | null;
+  bloqueado: boolean;
+  pendentes: string[];
+  checksumMensagem: string | null;
+  mensagem: string;
+}
+
+/** Pilar 2 — Integridade de dados. */
+export interface AnomaliaIntegridade {
+  tipo: string;
+  descricao: string;
+  quantidade: number;
+  alvos: string[];
+}
+
+export interface IntegridadeStatus {
+  /** OK | ALERTA */
+  status: string;
+  verificadaEm: string;
+  totalAnomalias: number;
+  anomalias: AnomaliaIntegridade[];
+}
+
 export interface CheckSystemResponse {
+  /** OK | ALERTA */
   status: string;
   timestamp: string;
-  uptimeSegundos: number;
-  bancoDados: StatusBancoDados;
+  migracoes: MigracoesStatus;
+  integridade: IntegridadeStatus;
   estatisticas: EstatisticasPlataforma;
+}
+
+export interface IntegridadeCorrecaoResponse {
+  dryRun: boolean;
+  executadaEm: string;
+  antes: IntegridadeStatus;
+  correcoesAplicadas: Record<string, number>;
+  depois: IntegridadeStatus | null;
+}
+
+export interface ManutencaoCicloVidaResponse {
+  /** USUARIOS | ORGANIZACOES */
+  tipo: string;
+  executadaEm: string;
+  itensProcessados: number;
+  resumo: Record<string, number>;
 }

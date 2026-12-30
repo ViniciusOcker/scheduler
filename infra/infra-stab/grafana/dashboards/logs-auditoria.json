@@ -1,0 +1,190 @@
+{
+  "uid": "scheduler-logs",
+  "title": "Scheduler — Logs de Auditoria (Loki)",
+  "tags": ["scheduler", "loki", "auditoria"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "eventType",
+        "label": "eventType",
+        "type": "custom",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": { "text": ["All"], "value": ["$__all"] },
+        "query": "LOGIN_SUCESSO, LOGIN_FALHOU, REGISTRO_SUCESSO, PUNICAO_APLICADA, PUNICAO_REVOGADA, PUNICAO_PERDOADA, IAM_USUARIO_CRIADO, IAM_USUARIO_EDITADO, IAM_PAPEIS_ALTERADOS, MANUTENCAO_CICLO_VIDA_USUARIOS, MANUTENCAO_CICLO_VIDA_ORGANIZACOES, INTEGRIDADE_VERIFICADA, INTEGRIDADE_CORRECOES_APLICADAS, CICLO_VIDA_USUARIO_INATIVADO, CICLO_VIDA_USUARIO_PURGADO, CICLO_VIDA_ORGANIZACAO_EXCLUIDA_LOGICAMENTE, CICLO_VIDA_ORGANIZACAO_PURGADA, ORGANIZACAO_CRIADA, NOME_ALTERADO, CONVITE_ENVIADO, CONVITE_ACEITO, CONVITE_RECUSADO, CONVITE_CANCELADO, MEMBRO_REMOVIDO, MEMBRO_SAIU, PAPEL_MEMBRO_ALTERADO, POSSE_TRANSFERIDA, EXCLUSAO_LOGICA_SOLICITADA, EXCLUSAO_REVERTIDA_ADMIN",
+        "options": []
+      },
+      {
+        "name": "actorUuid",
+        "label": "actorUuid",
+        "type": "textbox",
+        "query": ".*",
+        "options": [{ "text": ".*", "value": ".*", "selected": true }]
+      },
+      {
+        "name": "targetUuid",
+        "label": "targetUuid",
+        "type": "textbox",
+        "query": ".*",
+        "options": [{ "text": ".*", "value": ".*", "selected": true }]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Eventos de auditoria por tipo",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "sum by (eventType) (count_over_time({job=\"scheduler-backend\"}[$__interval]))",
+          "legendFormat": "{{eventType}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "fillOpacity": 60, "showPoints": "never" } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["total"] }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 2,
+      "type": "logs",
+      "title": "Trilha de auditoria — todos os eventos (filtros: eventType, actorUuid, targetUuid)",
+      "description": "Logs estruturados do logger AUDITORIA. actorUuid/targetUuid são campos JSON da linha (extraídos via | json). E-mails e sessões aparecem apenas anonimizados (emailMascarado/emailHash/sessionId HMAC).",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 6 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "{job=\"scheduler-backend\"} | json | eventType =~ \"$eventType\" | actorUuid =~ \"$actorUuid\" | targetUuid =~ \"$targetUuid\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "enableMetrics": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "Tentativas de login (sucesso e falha, com motivo)",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "{job=\"scheduler-backend\"} | json | eventType =~ \"LOGIN_SUCESSO|LOGIN_FALHOU\" | actorUuid =~ \"$actorUuid\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "enableMetrics": false
+      }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Ações críticas de organizações (auditoria visível ao cliente + log)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "{job=\"scheduler-backend\"} | json | eventType =~ \"ORGANIZACAO_CRIADA|NOME_ALTERADO|CONVITE_ENVIADO|CONVITE_ACEITO|CONVITE_RECUSADO|CONVITE_CANCELADO|MEMBRO_REMOVIDO|MEMBRO_SAIU|PAPEL_MEMBRO_ALTERADO|POSSE_TRANSFERIDA|EXCLUSAO_LOGICA_SOLICITADA|EXCLUSAO_REVERTIDA_ADMIN\" | targetUuid =~ \"$targetUuid\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "enableMetrics": false
+      }
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Ações administrativas/SYSADMIN (IAM, punições, manutenção, integridade)",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 25 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "{job=\"scheduler-backend\"} | json | eventType =~ \"IAM_.*|PUNICAO_.*|MANUTENCAO_.*|INTEGRIDADE_.*|CICLO_VIDA_.*\" | actorUuid =~ \"$actorUuid\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "enableMetrics": false
+      }
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Erros e avisos da aplicação (fora da trilha de auditoria)",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 25 },
+      "datasource": { "type": "loki", "uid": "loki-scheduler" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki-scheduler" },
+          "expr": "{job=\"scheduler-backend\"} | level =~ \"ERROR|WARN\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "enableMetrics": false
+      }
+    }
+  ]
+}

@@ -1,8 +1,12 @@
 package io.github.viniciusocker.scheduler.usuario;
 
+import io.github.viniciusocker.scheduler.comum.auditoria.AuditoriaLogService;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventoAuditoria;
+import io.github.viniciusocker.scheduler.comum.auditoria.EventosAuditoria;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -23,6 +27,9 @@ class UsuarioCicloVidaSchedulerTest {
 
     @Mock
     private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private AuditoriaLogService auditoriaLog;
 
     @InjectMocks
     private UsuarioCicloVidaScheduler scheduler;
@@ -71,5 +78,28 @@ class UsuarioCicloVidaSchedulerTest {
 
         assertEquals(1, total);
         verify(usuarioRepository).deleteAll(List.of(excluido));
+    }
+
+    @Test
+    @DisplayName("Cada inativacao gera evento de auditoria via log (ciclo de vida)")
+    void deveAuditarCadaItemDoCicloDeVida() {
+        Usuario inativo = Usuario.builder()
+                .id(UUID.randomUUID())
+                .nome("Sem").sobrenome("Atividade")
+                .email("sem@exemplo.com")
+                .senhaHash("hash")
+                .status(StatusUsuario.ATIVO)
+                .ultimaAtividadeEm(Instant.now().minus(190, ChronoUnit.DAYS))
+                .build();
+        when(usuarioRepository.findByStatusAndUltimaAtividadeEmBefore(eq(StatusUsuario.ATIVO), any(Instant.class)))
+                .thenReturn(List.of(inativo));
+
+        scheduler.inativarContasSemAtividade();
+
+        ArgumentCaptor<EventoAuditoria> captor = ArgumentCaptor.forClass(EventoAuditoria.class);
+        verify(auditoriaLog).registrar(captor.capture());
+        assertEquals(EventosAuditoria.CICLO_VIDA_USUARIO_INATIVADO, captor.getValue().eventType());
+        assertEquals(inativo.getId(), captor.getValue().targetUuid());
+        assertEquals(inativo.getEmail(), captor.getValue().email());
     }
 }
